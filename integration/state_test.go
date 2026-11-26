@@ -26,8 +26,9 @@ import (
 // testState runs sequences of transactions and checks, after every
 // transaction, that each state backend holds exactly the expected values and
 // versions. On the real committer the query service reads the committer's own
-// state; the local backends are fed the committed blocks. Simulating on every
-// backend also checks the values and read versions an endorser would see.
+// state; the local backends, and the query service's cache, are fed the
+// committed blocks. Simulating on every backend also checks the values and
+// read versions an endorser would see.
 //
 // The expectations hold on the real Fabric-X committer, so on fabrictest the
 // same cases check that the fake behaves like it.
@@ -45,6 +46,20 @@ func testState(t *testing.T, s *testSetup) {
 		qs := queryservice.NewStore(client)
 		t.Cleanup(func() { qs.Close() }) //nolint:errcheck,gosec // Best-effort test cleanup.
 		backends = append(backends, kvsBackend{"queryservice", qs})
+
+		// The cached store keeps up through committed blocks, which it must
+		// see before a step checks it.
+		cachedClient, err := queryservice.NewGRPCClient(s.queryService, 1)
+		if err != nil {
+			t.Fatalf("query service client: %v", err)
+		}
+		cached := queryservice.NewCachedStore(cachedClient)
+		s.capture.setRelay(cached)
+		t.Cleanup(func() {
+			s.capture.setRelay(nil)
+			cached.Close() //nolint:errcheck,gosec // Best-effort test cleanup.
+		})
+		backends = append(backends, kvsBackend{"queryservice-cached", cached})
 	}
 	backends = append(backends, kvsBackend{"sqlite", s.localDB})
 
