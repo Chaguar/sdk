@@ -98,13 +98,31 @@ func TestFabricTestTwoTransactions(t *testing.T) {
 type captureHandler struct {
 	mu     sync.Mutex
 	blocks []blocks.Block
+	// relay, if set, gets each block before it is recorded, so a test that
+	// has found a transaction knows relay has seen its block.
+	relay blocks.BlockHandler
 }
 
-func (h *captureHandler) Handle(_ context.Context, b blocks.Block) error {
+func (h *captureHandler) Handle(ctx context.Context, b blocks.Block) error {
+	h.mu.Lock()
+	relay := h.relay
+	h.mu.Unlock()
+	if relay != nil {
+		if err := relay.Handle(ctx, b); err != nil {
+			return err
+		}
+	}
 	h.mu.Lock()
 	h.blocks = append(h.blocks, b)
 	h.mu.Unlock()
 	return nil
+}
+
+// setRelay sets the handler that gets each block before it is recorded.
+func (h *captureHandler) setRelay(relay blocks.BlockHandler) {
+	h.mu.Lock()
+	h.relay = relay
+	h.mu.Unlock()
 }
 
 // findTx returns the captured transaction with the given ID, or nil if not found.
