@@ -14,7 +14,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hyperledger/fabric-x-common/protoutil"
+	"github.com/Chaguar/common/protoutil"
 )
 
 var errBrokenSigner = errors.New("serialize failed")

@@ -9,7 +9,7 @@ package fabricx
 import (
 	"testing"
 
-	"github.com/hyperledger/fabric-x-common/api/applicationpb"
+	"github.com/Chaguar/common/api/applicationpb"
 	"github.com/hyperledger/fabric-x-sdk/api/metadatapb"
 	"google.golang.org/protobuf/proto"
 )

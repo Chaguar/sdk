@@ -10,9 +10,9 @@ import (
 	"crypto/rand"
 	"fmt"
 
+	"github.com/Chaguar/common/protoutil"
 	commonpb "github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	"github.com/hyperledger/fabric-x-common/protoutil"
 	sdk "github.com/hyperledger/fabric-x-sdk"
 	"github.com/hyperledger/fabric-x-sdk/endorsement"
 	"google.golang.org/protobuf/types/known/timestamppb"

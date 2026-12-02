@@ -10,8 +10,8 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/Chaguar/common/protoutil"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
-	"github.com/hyperledger/fabric-x-common/protoutil"
 )
 
 // TestBlockHeader_ChainsByPreviousHash pins the property a client walking the chain

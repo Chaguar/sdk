@@ -28,7 +28,7 @@ unit-tests:
 # (peer-org-0 / orderer-org-0), genesis/config block and per-service configs,
 # all wired together with mTLS. We use those embedded configs as-is and only
 # override a few keys via environment variables.
-COMMITTER_IMAGE ?= docker.io/hyperledger/fabric-x-committer-test-node:1.0.7
+COMMITTER_IMAGE ?= docker.io/lfdtchaguar/committer-test-node:1.0.8
 # fxconfig (namespace administration) ships in the fabric-x tools image.
 TOOLS_IMAGE ?= docker.io/hyperledger/fabric-x-tools:1.0.3
 

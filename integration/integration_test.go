@@ -21,8 +21,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chaguar/common/api/msppb"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	"github.com/hyperledger/fabric-x-common/api/msppb"
 	sdk "github.com/hyperledger/fabric-x-sdk"
 	"github.com/hyperledger/fabric-x-sdk/blocks"
 	bfabx "github.com/hyperledger/fabric-x-sdk/blocks/fabricx"

@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chaguar/common/protoutil"
 	commonpb "github.com/hyperledger/fabric-protos-go-apiv2/common"
-	"github.com/hyperledger/fabric-x-common/protoutil"
 	"github.com/hyperledger/fabric-x-sdk/blocks"
 	"github.com/hyperledger/fabric-x-sdk/endorsement"
 )
