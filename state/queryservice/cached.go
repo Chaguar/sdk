@@ -38,12 +38,17 @@ const fillTimeout = 30 * time.Second
 // version the committer rejects. It is not safe for read-only calls, which
 // nothing validates: serve those from Store, which reads through a view.
 //
-// Committed blocks keep the cache current. A block never adds a key to the
-// cache, it only removes cached keys that it writes, so the next read fetches
-// them again. A block can therefore never install an old value, however far
-// behind the delivered blocks are, and no start height is needed. Hand it only
-// blocks the committer has already applied, such as those from its deliver
-// service: a key evicted before the write is visible would be read back stale.
+// Committed blocks keep the cache current. When a write carries the version
+// the committer gave it, as writes from the Fabric-X notification stream do,
+// a cached key takes the new value if the version is higher than the one it
+// holds. Otherwise the key is removed, and the next read fetches it again. A
+// block never adds a key to the cache, so it can never install an old value,
+// however far behind the delivered blocks are, and no start height is needed.
+// Hand it only blocks the committer has already applied, such as those from
+// its deliver or notification service: a key evicted before the write is
+// visible would be read back stale. Hand it every block, with all the
+// namespaces it reads and their read-write sets: a write it never sees leaves
+// the key stale until the next one.
 //
 // A snapshot remembers each key it has read, so a transaction that reads a key
 // twice sees the same record both times, even if a block changed the cache in
@@ -62,7 +67,7 @@ type CachedStore struct {
 	shards [numShards]cacheShard
 	height atomic.Uint64
 
-	hits, misses, evictions atomic.Uint64
+	hits, misses, evictions, updates, conflicts atomic.Uint64
 }
 
 var _ state.KVS = (*CachedStore)(nil)
@@ -93,8 +98,15 @@ type CacheStats struct {
 	// Hits and Misses count reads of the cache. A miss reads the query service
 	// or waits for a read already in flight.
 	Hits, Misses uint64
-	// Evictions counts cached keys removed because a block wrote them.
+	// Evictions counts cached keys removed because a block wrote them with
+	// no version.
 	Evictions uint64
+	// Updates counts cached keys a block moved to a newer version in place.
+	Updates uint64
+	// Conflicts counts block writes that reported the version a key already
+	// had in the cache, but with a different value. Such a key is removed. It
+	// should always be zero.
+	Conflicts uint64
 }
 
 // NewCachedStore returns a CachedStore reading through client.
@@ -131,8 +143,10 @@ func (s *CachedStore) Get(namespace, key string) (*blocks.WriteRecord, error) {
 	return cloneRecord(rec), err
 }
 
-// Handle removes from the cache every key that a valid transaction in the
-// block writes. It records the block's height. Blocks arrive one at a time.
+// Handle applies to the cache every write of a valid transaction in the
+// block: it updates a cached key in place if the write carries a newer
+// version, and removes the key if the write carries no version. It records
+// the block's height. Blocks arrive one at a time.
 func (s *CachedStore) Handle(_ context.Context, b blocks.Block) error {
 	for _, tx := range b.Transactions {
 		if !tx.Valid() {
@@ -140,7 +154,14 @@ func (s *CachedStore) Handle(_ context.Context, b blocks.Block) error {
 		}
 		for _, ns := range tx.NsRWS {
 			for _, w := range ns.RWS.Writes {
-				s.invalidate(cacheKey(ns.Namespace, w.Key))
+				ck := cacheKey(ns.Namespace, w.Key)
+				if w.Version == nil {
+					s.invalidate(ck)
+					continue
+				}
+				s.update(ck, &blocks.WriteRecord{
+					Namespace: ns.Namespace, Key: w.Key, Version: *w.Version, Value: bytes.Clone(w.Value),
+				})
 			}
 		}
 	}
@@ -165,6 +186,8 @@ func (s *CachedStore) Stats() CacheStats {
 		Hits:      s.hits.Load(),
 		Misses:    s.misses.Load(),
 		Evictions: s.evictions.Load(),
+		Updates:   s.updates.Load(),
+		Conflicts: s.conflicts.Load(),
 	}
 }
 
@@ -256,6 +279,31 @@ func (s *CachedStore) invalidate(ck string) {
 		f.stale = true
 	}
 	sh.mu.Unlock()
+}
+
+// update applies a committed write to a cached key: a higher version replaces
+// the cached record, an older one is ignored. A key not in the cache stays out
+// of it. A read of the key in flight is marked stale, as in invalidate.
+func (s *CachedStore) update(ck string, rec *blocks.WriteRecord) {
+	sh := s.shard(ck)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	if f := sh.fills[ck]; f != nil {
+		f.stale = true
+	}
+	cur, ok := sh.entries[ck]
+	switch {
+	case !ok:
+		// Not cached: adding it here could install a value a later block has
+		// already replaced.
+	case cur == nil || rec.Version > cur.Version:
+		sh.entries[ck] = rec
+		s.updates.Add(1)
+	case rec.Version == cur.Version && !bytes.Equal(rec.Value, cur.Value):
+		// One of the two answers is wrong: let the next read fetch the truth.
+		delete(sh.entries, ck)
+		s.conflicts.Add(1)
+	}
 }
 
 func cloneRecord(rec *blocks.WriteRecord) *blocks.WriteRecord {
