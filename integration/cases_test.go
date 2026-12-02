@@ -559,12 +559,36 @@ func testStreamAllTransactions(t *testing.T, s *testSetup) {
 				if len(e.InputArgs) == 0 && len(e.Event) == 0 {
 					t.Errorf("expected metadata to be populated (include_metadata)")
 				}
+				if s.supportsNotifications {
+					checkWriteVersion(t, e.NsRWS, s.namespace, key, 0)
+				}
 				return
 			}
 		case <-ctx.Done():
 			t.Fatal("timed out waiting for notification batch")
 		}
 	}
+}
+
+// checkWriteVersion checks that the write of key in namespace carries the
+// committed version want. Only the real committer reports versions.
+func checkWriteVersion(t *testing.T, nsRWS []blocks.NsReadWriteSet, namespace, key string, want uint64) {
+	t.Helper()
+	for _, ns := range nsRWS {
+		if ns.Namespace != namespace {
+			continue
+		}
+		for _, w := range ns.RWS.Writes {
+			if w.Key != key {
+				continue
+			}
+			if w.Version == nil || *w.Version != want {
+				t.Errorf("write %s: version %v, want %d", key, w.Version, want)
+			}
+			return
+		}
+	}
+	t.Errorf("no write of %s in namespace %s", key, namespace)
 }
 
 type allTxCapture struct {

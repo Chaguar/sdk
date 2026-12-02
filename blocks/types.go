@@ -26,6 +26,10 @@ type KVWrite struct {
 	Key      string
 	IsDelete bool
 	Value    []byte
+	// Version is the version the committer gave the key with this write, for
+	// a committed transaction from a source that reports it (the Fabric-X
+	// notification stream). Nil means unknown.
+	Version *uint64
 }
 
 // Version identifies the state of a key at the time it was read. The fields used

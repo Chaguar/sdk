@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/Chaguar/common/api/applicationpb"
 	"github.com/Chaguar/common/api/committerpb"
 	"github.com/Chaguar/common/protoutil"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
@@ -141,5 +142,41 @@ func TestToProtoFilterStatus(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Committed write versions are attached to the writes they belong to by
+// namespace and key, not by position; writes with no reported version keep nil.
+func TestConvertBlockEvent_WriteVersions(t *testing.T) {
+	got := convertBlockEvent(&committerpb.BlockEvent{Events: []*committerpb.TxEvent{{
+		Ref:    &committerpb.TxRef{TxId: "tx", BlockNum: 5},
+		Status: committerpb.Status_COMMITTED,
+		Namespaces: []*applicationpb.TxNamespace{
+			{NsId: "a", BlindWrites: []*applicationpb.Write{{Key: []byte("k1")}, {Key: []byte("k2")}}},
+			{NsId: "b", ReadWrites: []*applicationpb.ReadWrite{{Key: []byte("k1")}}},
+		},
+		CommittedWriteVersions: []*committerpb.NamespaceWriteVersions{
+			{NsId: "b", Writes: []*committerpb.CommittedWriteVersion{{Key: []byte("k1"), Version: 4}}},
+			{NsId: "a", Writes: []*committerpb.CommittedWriteVersion{{Key: []byte("k2"), Version: 0}}},
+		},
+	}}})
+
+	version := func(ns int, key string) *uint64 {
+		for _, w := range got.Events[0].NsRWS[ns].RWS.Writes {
+			if w.Key == key {
+				return w.Version
+			}
+		}
+		t.Fatalf("no write %s in namespace %d", key, ns)
+		return nil
+	}
+	if v := version(0, "k1"); v != nil {
+		t.Errorf("a/k1 version = %d, want nil (not reported)", *v)
+	}
+	if v := version(0, "k2"); v == nil || *v != 0 {
+		t.Errorf("a/k2 version = %v, want 0", v)
+	}
+	if v := version(1, "k1"); v == nil || *v != 4 {
+		t.Errorf("b/k1 version = %v, want 4", v)
 	}
 }
