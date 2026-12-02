@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/Chaguar/common/api/applicationpb"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	"github.com/hyperledger/fabric-x-common/api/applicationpb"
 	sdk "github.com/hyperledger/fabric-x-sdk"
 	"github.com/hyperledger/fabric-x-sdk/blocks"
 	"github.com/hyperledger/fabric-x-sdk/blocks/fabricx"
