@@ -230,7 +230,7 @@ func convertBlockEvent(batch *committerpb.BlockEvent) notification.AllTxBatch {
 				Event:     md.Event,
 				EventName: md.EventName,
 				Payload:   md.Payload,
-				NsRWS:     fabricx.DecodeNamespaces(e.Namespaces),
+				NsRWS:     withWriteVersions(fabricx.DecodeNamespaces(e.Namespaces), e.GetCommittedWriteVersions()),
 			},
 			BlockNum:     e.Ref.GetBlockNum(),
 			Endorsements: e.Endorsements,
@@ -244,6 +244,35 @@ func convertBlockEvent(batch *committerpb.BlockEvent) notification.AllTxBatch {
 		out.ParentHash = h.GetPreviousHash()
 	}
 	return out
+}
+
+// withWriteVersions sets the Version of each write in nsRWS that the
+// committer reported a committed version for, matching by namespace and key.
+// Writes it reported nothing for keep a nil Version.
+func withWriteVersions(nsRWS []blocks.NsReadWriteSet, versions []*committerpb.NamespaceWriteVersions) []blocks.NsReadWriteSet {
+	if len(versions) == 0 {
+		return nsRWS
+	}
+	byNs := make(map[string]map[string]uint64, len(versions))
+	for _, nv := range versions {
+		keys := byNs[nv.GetNsId()]
+		if keys == nil {
+			keys = make(map[string]uint64, len(nv.GetWrites()))
+			byNs[nv.GetNsId()] = keys
+		}
+		for _, w := range nv.GetWrites() {
+			keys[string(w.GetKey())] = w.GetVersion()
+		}
+	}
+	for i := range nsRWS {
+		keys := byNs[nsRWS[i].Namespace]
+		for j := range nsRWS[i].RWS.Writes {
+			if v, ok := keys[nsRWS[i].RWS.Writes[j].Key]; ok {
+				nsRWS[i].RWS.Writes[j].Version = &v
+			}
+		}
+	}
+	return nsRWS
 }
 
 // convertTxStatuses maps sidecar TxStatus records onto neutral TxStatusEvents.

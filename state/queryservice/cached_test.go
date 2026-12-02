@@ -561,3 +561,143 @@ func TestCachedStoreAbsentReadDuringFirstWriteIsNotCached(t *testing.T) {
 		t.Errorf("read after the first write = %+v, want version 0", rec)
 	}
 }
+
+// versionedBlock is a block whose single committed transaction writes key at
+// version in namespace basic, as the notification stream reports it.
+func versionedBlock(number uint64, key, value string, version uint64) blocks.Block {
+	return blocks.Block{Number: number, Transactions: []blocks.Transaction{{
+		ID:     "tx",
+		Status: blocks.StatusCommitted,
+		NsRWS: []blocks.NsReadWriteSet{{Namespace: "basic", RWS: blocks.ReadWriteSet{
+			Writes: []blocks.KVWrite{{Key: key, Value: []byte(value), Version: &version}},
+		}}},
+	}}}
+}
+
+// A write that carries its committed version updates a cached key in place,
+// so the next read needs no query-service read.
+func TestCachedStoreVersionedWriteUpdatesInPlace(t *testing.T) {
+	client := newLiveClient(row("k1", "old", 5))
+	store := queryservice.NewCachedStore(client)
+	ctx := context.Background()
+
+	snap := mustSnapshot(t, store)
+	mustGet(t, snap, "k1")
+	mustGet(t, snap, "absent")
+
+	for _, b := range []blocks.Block{
+		versionedBlock(1, "k1", "new", 6),
+		versionedBlock(2, "absent", "first", 0), // known never written, now written
+	} {
+		if err := store.Handle(ctx, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	before := client.readCount()
+	snap = mustSnapshot(t, store)
+	if rec := mustGet(t, snap, "k1"); string(rec.Value) != "new" || rec.Version != 6 {
+		t.Errorf("k1 = %+v, want new at version 6", rec)
+	}
+	if rec := mustGet(t, snap, "absent"); rec == nil || string(rec.Value) != "first" || rec.Version != 0 {
+		t.Errorf("absent = %+v, want first at version 0", rec)
+	}
+	if got := client.readCount() - before; got != 0 {
+		t.Errorf("reads after the blocks = %d, want 0", got)
+	}
+	if st := store.Stats(); st.Updates != 2 || st.Evictions != 0 {
+		t.Errorf("stats = %+v, want 2 updates and no evictions", st)
+	}
+}
+
+// A replayed write with an older version must not move a cached key back, and
+// a write with the cached version must not change it.
+func TestCachedStoreOlderVersionedWriteIsIgnored(t *testing.T) {
+	client := newLiveClient(row("k1", "v37", 37))
+	store := queryservice.NewCachedStore(client)
+	ctx := context.Background()
+	mustGet(t, mustSnapshot(t, store), "k1")
+
+	for _, b := range []blocks.Block{
+		versionedBlock(12, "k1", "v0", 0),
+		versionedBlock(13, "k1", "v37", 37), // same version, same value: no conflict
+		versionedBlock(14, "k1", "other", 37),
+	} {
+		if err := store.Handle(ctx, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The conflicting write evicted k1, so it is read again from the query service.
+	if rec := mustGet(t, mustSnapshot(t, store), "k1"); string(rec.Value) != "v37" || rec.Version != 37 {
+		t.Errorf("k1 = %+v, want v37 at version 37", rec)
+	}
+	if st := store.Stats(); st.Updates != 0 || st.Conflicts != 1 || client.readCount() != 2 {
+		t.Errorf("stats = %+v, reads = %d; want no updates, 1 conflict and the key read again", st, client.readCount())
+	}
+}
+
+// A versioned write for a key that is not cached must not add it: a later
+// block may already have replaced that version.
+func TestCachedStoreVersionedWriteDoesNotInsert(t *testing.T) {
+	client := newLiveClient(row("k1", "v9", 9))
+	store := queryservice.NewCachedStore(client)
+	if err := store.Handle(context.Background(), versionedBlock(1, "k1", "v0", 0)); err != nil {
+		t.Fatal(err)
+	}
+	if rec := mustGet(t, mustSnapshot(t, store), "k1"); rec.Version != 9 {
+		t.Errorf("k1 version = %d, want 9 from the query service", rec.Version)
+	}
+	if got := client.readCount(); got != 1 {
+		t.Errorf("client reads = %d, want 1", got)
+	}
+}
+
+// A read in flight when a versioned write lands is stale too, and must not
+// enter the cache.
+func TestCachedStoreReadInFlightDuringVersionedWriteIsNotCached(t *testing.T) {
+	client := newLiveClient(row("k1", "old", 5))
+	client.hold, client.started = make(chan struct{}), make(chan struct{}, 4)
+	store := queryservice.NewCachedStore(client)
+
+	got := make(chan *blocks.WriteRecord)
+	go func() {
+		rec, _ := snapshotGet(store, "k1")
+		got <- rec
+	}()
+	waitStarted(t, client)
+	client.set("k1", "new", 6)
+	if err := store.Handle(context.Background(), versionedBlock(1, "k1", "new", 6)); err != nil {
+		t.Fatal(err)
+	}
+	close(client.hold)
+	if rec := <-got; rec.Version != 5 {
+		t.Fatalf("in-flight read version = %d, want 5", rec.Version)
+	}
+
+	client.setHold(nil)
+	if rec := mustGet(t, mustSnapshot(t, store), "k1"); rec.Version != 6 {
+		t.Errorf("read after the block: version = %d, want 6", rec.Version)
+	}
+}
+
+// A versioned delete leaves a present record with an empty value at the new
+// version, which a read must report, not a missing key.
+func TestCachedStoreVersionedDeleteKeepsTheRow(t *testing.T) {
+	store := queryservice.NewCachedStore(newLiveClient(row("k1", "v0", 0)))
+	mustGet(t, mustSnapshot(t, store), "k1")
+
+	version := uint64(1)
+	if err := store.Handle(context.Background(), blocks.Block{Number: 1, Transactions: []blocks.Transaction{{
+		ID:     "tx",
+		Status: blocks.StatusCommitted,
+		NsRWS: []blocks.NsReadWriteSet{{Namespace: "basic", RWS: blocks.ReadWriteSet{
+			Writes: []blocks.KVWrite{{Key: "k1", IsDelete: true, Version: &version}},
+		}}},
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	rec := mustGet(t, mustSnapshot(t, store), "k1")
+	if rec == nil || rec.Version != 1 || len(rec.Value) != 0 || rec.IsDelete {
+		t.Fatalf("k1 = %+v, want an empty value at version 1, not a delete", rec)
+	}
+}
