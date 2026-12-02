@@ -16,9 +16,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Chaguar/common/api/committerpb"
 	"github.com/hyperledger/fabric-protos-go-apiv2/orderer"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	"github.com/hyperledger/fabric-x-common/api/committerpb"
 	sdk "github.com/hyperledger/fabric-x-sdk"
 	"google.golang.org/grpc"
 

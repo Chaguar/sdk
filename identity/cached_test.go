@@ -22,9 +22,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chaguar/common/api/msppb"
+	"github.com/Chaguar/common/msp"
 	fabricmsp "github.com/hyperledger/fabric-protos-go-apiv2/msp"
-	"github.com/hyperledger/fabric-x-common/api/msppb"
-	"github.com/hyperledger/fabric-x-common/msp"
 	"google.golang.org/protobuf/proto"
 )
 
