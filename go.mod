@@ -13,9 +13,9 @@ tool (
 )
 
 require (
-	github.com/Chaguar/common v0.2.15
+	github.com/Chaguar/common v0.2.18
 	github.com/cockroachdb/pebble/v2 v2.1.7
-	github.com/hyperledger/fabric-lib-go v1.1.5
+	github.com/hyperledger/fabric-lib-go v1.1.6
 	github.com/hyperledger/fabric-protos-go-apiv2 v0.3.7
 	google.golang.org/grpc v1.84.0
 	google.golang.org/protobuf v1.36.12
