@@ -4,13 +4,11 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-// package identity has the bare minimum for Fabric ecdsa identities.
+// package identity has the bare minimum for Fabric signing identities.
 package identity
 
 import (
 	"bytes"
-	"crypto/ecdsa"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
@@ -20,43 +18,61 @@ import (
 	"path/filepath"
 
 	"github.com/Chaguar/common/api/msppb"
-	"github.com/hyperledger/fabric-lib-go/bccsp/utils"
+	"github.com/Chaguar/common/cmd/common/signer"
+	"github.com/hyperledger/fabric-lib-go/bccsp"
 	"github.com/hyperledger/fabric-protos-go-apiv2/msp"
 	"google.golang.org/protobuf/proto"
 )
 
-// Signer is an ECDSA fabric identity.
+// Signer is a Fabric signing identity. The private key type found in the MSP
+// directory selects the signature algorithm — ECDSA, ed25519 or ML-DSA — so
+// callers never branch on it.
 type Signer struct {
-	priv_sk    *ecdsa.PrivateKey
+	signer     *signer.Signer
 	signcert   []byte
 	mspID      string
 	serialized []byte
 }
 
-// SignerFromMSP creates a standard Fabric identity from an msp folder.
+// SignerFromMSP creates a standard Fabric identity from an msp folder, reading
+// the first private key under keystore/ and the first certificate under
+// signcerts/.
 func SignerFromMSP(dir, mspID string) (Signer, error) {
-	keyFiles, err := filepath.Glob(filepath.Join(dir, "keystore", "*_sk"))
-	if err != nil || len(keyFiles) == 0 {
-		// fabric-ca names the key priv-key.pem instead of *_sk
-		keyFiles, err = filepath.Glob(filepath.Join(dir, "keystore", "*.pem"))
-	}
-	if err != nil || len(keyFiles) == 0 {
-		return Signer{}, fmt.Errorf("no private key found in path %s: %w", filepath.Join(dir, "keystore"), err)
-	}
-	privBytes, err := os.ReadFile(keyFiles[0])
+	keystore := filepath.Join(dir, "keystore")
+	// cryptogen names the key <hash>_sk; fabric-ca names it priv-key.pem.
+	keyPath, err := firstMatch(keystore, "*_sk", "*.pem")
 	if err != nil {
 		return Signer{}, err
 	}
-	pk, err := parsePrivateKey(privBytes)
-	if err != nil {
-		return Signer{}, err
+	if keyPath == "" {
+		return Signer{}, fmt.Errorf("no private key found in path %s", keystore)
 	}
 
-	certFiles, err := filepath.Glob(filepath.Join(dir, "signcerts", "*.pem"))
-	if err != nil || len(certFiles) == 0 {
-		return Signer{}, fmt.Errorf("no signcert found: %w", err)
+	signcerts := filepath.Join(dir, "signcerts")
+	certPath, err := firstMatch(signcerts, "*.pem")
+	if err != nil {
+		return Signer{}, err
 	}
-	certPEM, err := os.ReadFile(certFiles[0])
+	if certPath == "" {
+		return Signer{}, fmt.Errorf("no signcert found in path %s", signcerts)
+	}
+
+	inner, err := signer.NewSigner(signer.Config{
+		MSPID:        mspID,
+		IdentityPath: certPath,
+		KeyPath:      keyPath,
+		// HashFunc does not select the signature algorithm — the key type does,
+		// and Sign never reads it. It is the hash used to derive a certificate's
+		// ID, and is unused here because WithCertificateHash computes that
+		// itself. It must still be set: an empty value reaches the default
+		// branch of certificate.DigestCert and errors.
+		HashFunc: bccsp.SHA256,
+	})
+	if err != nil {
+		return Signer{}, fmt.Errorf("load signing identity from %s: %w", dir, err)
+	}
+
+	certPEM, err := readCertPEM(certPath)
 	if err != nil {
 		return Signer{}, err
 	}
@@ -66,31 +82,19 @@ func SignerFromMSP(dir, mspID string) (Signer, error) {
 	}
 
 	return Signer{
-		priv_sk:    pk,
+		signer:     inner,
 		signcert:   certPEM,
 		mspID:      mspID,
 		serialized: serialized,
 	}, nil
 }
 
-// Sign hashes msg with SHA-256 and returns a low-S DER-encoded ECDSA signature.
+// Sign returns a signature over msg using the algorithm of the signer's private
+// key. ECDSA signs a SHA-256 digest of msg and returns a low-S DER-encoded
+// signature, byte-compatible with earlier releases of this package; ed25519 and
+// ML-DSA sign msg itself, as Fabric's MSP expects for those algorithms.
 func (s Signer) Sign(msg []byte) ([]byte, error) {
-	return sign(s.priv_sk, msg)
-}
-
-func sign(k *ecdsa.PrivateKey, message []byte) ([]byte, error) {
-	digest := sha256.Sum256(message)
-	r, s, err := ecdsa.Sign(rand.Reader, k, digest[:])
-	if err != nil {
-		return nil, err
-	}
-
-	s, err = utils.ToLowS(&k.PublicKey, s)
-	if err != nil {
-		return nil, err
-	}
-
-	return utils.MarshalECDSASignature(r, s)
+	return s.signer.Sign(msg)
 }
 
 // WithCertificateHash returns a copy using the lowercase hex SHA-256 of the
@@ -146,19 +150,28 @@ func (s Signer) Serialize() ([]byte, error) {
 	return bytes.Clone(s.serialized), nil
 }
 
-func parsePrivateKey(privPEM []byte) (*ecdsa.PrivateKey, error) {
-	block, _ := pem.Decode(privPEM)
-	if block == nil {
-		return nil, fmt.Errorf("failed to decode PEM private key")
+// firstMatch returns the first file in dir matching the earliest of patterns
+// that matches anything, or "" when none do. filepath.Glob returns its matches
+// sorted, so the choice is deterministic when a directory holds several. The
+// error case is a malformed pattern, which reaching here means a glob
+// metacharacter in dir itself.
+func firstMatch(dir string, patterns ...string) (string, error) {
+	for _, pattern := range patterns {
+		matches, err := filepath.Glob(filepath.Join(dir, pattern))
+		if err != nil {
+			return "", fmt.Errorf("bad MSP path pattern %q in %s: %w", pattern, dir, err)
+		}
+		if len(matches) > 0 {
+			return matches[0], nil
+		}
 	}
+	return "", nil
+}
 
-	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-	if err != nil {
-		return nil, fmt.Errorf("parse pkcs8 private key: %w", err)
-	}
-	pk, ok := key.(*ecdsa.PrivateKey)
-	if !ok {
-		return nil, fmt.Errorf("not an ECDSA private key")
-	}
-	return pk, nil
+// readCertPEM reads the signcert for serialization. It performs no validation:
+// signer.NewSigner has already parsed this same file and rejected it unless it
+// is a single PEM block holding a valid x509 certificate.
+func readCertPEM(path string) ([]byte, error) {
+	//nolint:gosec // path is a glob match under the MSP directory the operator configured, not caller input.
+	return os.ReadFile(path)
 }

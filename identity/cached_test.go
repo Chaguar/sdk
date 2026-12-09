@@ -120,7 +120,7 @@ func TestSignerRejectsUnserializableIdentityAtConstruction(t *testing.T) {
 }
 
 func TestSignerWithCertificateID(t *testing.T) {
-	_, keyPEM, certPEM := newTestECDSAIdentity(t)
+	key, keyPEM, certPEM := newTestECDSAIdentity(t)
 	signer, err := SignerFromMSP(writeTestMSP(t, "identity_sk", keyPEM, certPEM), "Org1MSP")
 	if err != nil {
 		t.Fatal(err)
@@ -173,7 +173,7 @@ func TestSignerWithCertificateID(t *testing.T) {
 					if _, err := asn1.Unmarshal(sig, &parsed); err != nil {
 						t.Fatal(err)
 					}
-					if !ecdsa.Verify(&signer.priv_sk.PublicKey, digest[:], parsed.R, parsed.S) || parsed.S.Cmp(new(big.Int).Rsh(new(big.Int).Set(signer.priv_sk.Params().N), 1)) > 0 {
+					if !ecdsa.Verify(&key.PublicKey, digest[:], parsed.R, parsed.S) || parsed.S.Cmp(new(big.Int).Rsh(new(big.Int).Set(key.Params().N), 1)) > 0 {
 						t.Fatal("signature is invalid or not low-S")
 					}
 				})

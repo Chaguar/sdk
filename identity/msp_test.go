@@ -176,15 +176,17 @@ func TestSignerFromMSPErrors(t *testing.T) {
 			Type:  "RSA PRIVATE KEY",
 			Bytes: x509.MarshalPKCS1PrivateKey(rsaKey),
 		}), certPEM)
-		assertSignerErrorContains(t, dir, "parse pkcs8 private key")
+		assertSignerErrorContains(t, dir, "failed to parse private key")
 	})
 
+	// RSA stays unsupported. Fabric's MSP accepts ECDSA, ed25519 and ML-DSA, so
+	// the rejection is now "not one of those" rather than "not ECDSA".
 	t.Run("PKCS8 RSA key", func(t *testing.T) {
 		dir := writeTestMSP(t, "identity_sk", pem.EncodeToMemory(&pem.Block{
 			Type:  "PRIVATE KEY",
 			Bytes: rsaPKCS8,
 		}), certPEM)
-		assertSignerErrorContains(t, dir, "not an ECDSA private key")
+		assertSignerErrorContains(t, dir, "unknown private key type")
 	})
 }
 
