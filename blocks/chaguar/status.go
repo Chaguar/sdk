@@ -4,14 +4,14 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-package fabricx
+package chaguar
 
 import (
 	"github.com/Chaguar/common/api/committerpb"
 	"github.com/Chaguar/sdk/blocks"
 )
 
-// StatusFromCommitterStatus maps a Fabric-X sidecar status onto the
+// StatusFromCommitterStatus maps a Chaguar sidecar status onto the
 // protocol-neutral blocks.Status, alongside the original code's number and
 // name so no diagnostic detail is lost even for codes this SDK doesn't
 // explicitly name.
@@ -43,7 +43,7 @@ func StatusFromCommitterStatus(s committerpb.Status) (status blocks.Status, rawC
 }
 
 // CodesByStatus is the reverse of StatusFromCommitterStatus. Where we map several
-// Fabric-X codes to the same blocks.Status, we always return the smallest.
+// Chaguar codes to the same blocks.Status, we always return the smallest.
 func CodesByStatus() map[blocks.Status]int32 {
 	return blocks.CodesByStatus(committerpb.Status_name, StatusFromCommitterStatus)
 }

@@ -4,7 +4,7 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-package fabricx
+package chaguar
 
 import (
 	"bytes"
@@ -21,7 +21,7 @@ import (
 	"github.com/Chaguar/sdk/endorsement"
 	"github.com/Chaguar/sdk/endorsement/fabric"
 	"github.com/Chaguar/sdk/fabrictest"
-	networkfabricx "github.com/Chaguar/sdk/network/fabricx"
+	networkchaguar "github.com/Chaguar/sdk/network/chaguar"
 	commonpb "github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
 	"google.golang.org/protobuf/proto"
@@ -62,7 +62,7 @@ func headers(t *testing.T, inv endorsement.Invocation) (*commonpb.ChannelHeader,
 }
 
 // TestNewInvocation_CarriesHeaderOnly is the point of this constructor: a
-// Fabric-X envelope never reads the proposal payload or the proposal hash, so
+// Chaguar envelope never reads the proposal payload or the proposal hash, so
 // neither is built.
 func TestNewInvocation_CarriesHeaderOnly(t *testing.T) {
 	inv := newInvocation(t)
@@ -75,7 +75,7 @@ func TestNewInvocation_CarriesHeaderOnly(t *testing.T) {
 }
 
 // TestNewInvocation_NoChaincodeHeaderExtension guards the other omission:
-// nothing on the Fabric-X path reads the chaincode header extension.
+// nothing on the Chaguar path reads the chaincode header extension.
 func TestNewInvocation_NoChaincodeHeaderExtension(t *testing.T) {
 	chdr, _ := headers(t, newInvocation(t))
 	if len(chdr.Extension) != 0 {
@@ -198,7 +198,7 @@ func TestNewInvocation_AsInterface(t *testing.T) {
 
 // TestNewInvocation_SufficientForPackaging is the test that makes the omissions
 // above safe rather than merely intentional: it runs a header-only invocation
-// all the way through the Fabric-X packager, which is the only consumer of
+// all the way through the Chaguar packager, which is the only consumer of
 // Invocation.Proposal on this path. It reads the header and nothing else, so a
 // proposal without payload, hash or extension still produces a valid envelope.
 func TestNewInvocation_SufficientForPackaging(t *testing.T) {
@@ -212,7 +212,7 @@ func TestNewInvocation_SufficientForPackaging(t *testing.T) {
 		t.Fatalf("Endorse failed: %v", err)
 	}
 
-	env, err := networkfabricx.CreateTx(inv.Proposal, nil, resp)
+	env, err := networkchaguar.CreateTx(inv.Proposal, nil, resp)
 	if err != nil {
 		t.Fatalf("CreateTx failed on a header-only proposal: %v", err)
 	}
@@ -275,7 +275,7 @@ func TestNewInvocation_TwoOfTwo(t *testing.T) {
 		t.Fatalf("endorsers disagree on the payload:\n org0 %x\n org1 %x", org0.Payload, org1.Payload)
 	}
 
-	env, err := networkfabricx.CreateTx(inv.Proposal, nil, org0, org1)
+	env, err := networkchaguar.CreateTx(inv.Proposal, nil, org0, org1)
 	if err != nil {
 		t.Fatalf("CreateTx with two endorsements failed: %v", err)
 	}
@@ -314,7 +314,7 @@ func TestNewInvocation_DivergentEndorsersRejected(t *testing.T) {
 		t.Fatalf("Endorse failed: %v", err)
 	}
 
-	if _, err := networkfabricx.CreateTx(inv.Proposal, nil, org0, diverged); err == nil {
+	if _, err := networkchaguar.CreateTx(inv.Proposal, nil, org0, diverged); err == nil {
 		t.Fatal("expected CreateTx to reject endorsers that disagree on the payload")
 	}
 }
@@ -368,7 +368,7 @@ func TestNewInvocation_EmptyInputs(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Endorse: %v", err)
 			}
-			if _, err := networkfabricx.CreateTx(inv.Proposal, nil, resp); err != nil {
+			if _, err := networkchaguar.CreateTx(inv.Proposal, nil, resp); err != nil {
 				t.Fatalf("CreateTx: %v", err)
 			}
 		})
@@ -472,7 +472,7 @@ func TestNewInvocation_MustBeSharedAcrossEndorsers(t *testing.T) {
 	// The packager only catches the divergence when an event carries the tx id
 	// into the payload; without one the payloads match and it cannot.
 	withoutEvent := []*peer.ProposalResponse{endorseNoEvent(t, "org0", own0), endorseNoEvent(t, "org1", own1)}
-	if _, err := networkfabricx.CreateTx(own0.Proposal, nil, withoutEvent...); err != nil {
+	if _, err := networkchaguar.CreateTx(own0.Proposal, nil, withoutEvent...); err != nil {
 		t.Logf("packager rejected mismatched invocations without an event: %v"+
 			" (it no longer has the blind spot this test documents)", err)
 	}

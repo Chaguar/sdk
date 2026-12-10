@@ -69,7 +69,7 @@ func NewOrderer(ctx context.Context, c OrdererConf, logger sdk.Logger) (*Orderer
 	}, nil
 }
 
-// Orderer is a Fabric or Fabric-X orderer with persistent stream support.
+// Orderer is a Fabric or Chaguar orderer with persistent stream support.
 type Orderer struct {
 	ctx    context.Context
 	conn   *grpc.ClientConn

@@ -21,14 +21,14 @@ type SimulationStore struct {
 	blockNum          uint64
 	reads             map[string]blocks.KVRead
 	writes            map[string]blocks.KVWrite
-	monotonicVersions bool // if true, KVRead.Version is built from WriteRecord.Version (fabric-x MVCC semantics)
+	monotonicVersions bool // if true, KVRead.Version is built from WriteRecord.Version (chaguar MVCC semantics)
 }
 
 // NewSimulationStore returns a SimulationStore that reads from snap, a view of
 // the state at blockNum, and records reads and writes. The caller owns snap and
 // closes it when the simulation is done.
 // monotonicVersions controls MVCC semantics: when true, KVRead versions use the per-key
-// monotonic version counter (Fabric-X); when false, they use (blockNum, txNum) (standard Fabric).
+// monotonic version counter (Chaguar); when false, they use (blockNum, txNum) (standard Fabric).
 func NewSimulationStore(snap Snapshot, namespace string, blockNum uint64, monotonicVersions bool) *SimulationStore {
 	return &SimulationStore{
 		namespace:         namespace,
@@ -46,7 +46,7 @@ func NewSimulationStore(snap Snapshot, namespace string, blockNum uint64, monoto
 // read own delete (if enabled) -> return nil, nil
 // no result -> store read with nil version, return nil, nil
 // deleted result (Fabric) -> no read, return nil, nil
-// deleted result (Fabric-X) -> store read version, return nil, nil
+// deleted result (Chaguar) -> store read version, return nil, nil
 // result -> store read version, return value, nil
 func (s *SimulationStore) GetState(key string) ([]byte, error) {
 	// return early, we don't record reading your own writes
@@ -66,10 +66,10 @@ func (s *SimulationStore) GetState(key string) ([]byte, error) {
 	var val []byte
 	var read = blocks.KVRead{Key: key}
 	if record != nil {
-		// Fabric doesn't add a read marker if the value is deleted. Fabric-X
+		// Fabric doesn't add a read marker if the value is deleted. Chaguar
 		// keeps a deleted key's row and version, so a read of it must carry
-		// that version. Fabric-X blocks never carry IsDelete (see
-		// fabricx.DecodeNamespaces), so the Fabric-X case is defensive.
+		// that version. Chaguar blocks never carry IsDelete (see
+		// chaguar.DecodeNamespaces), so the Chaguar case is defensive.
 		if record.IsDelete && !s.monotonicVersions {
 			return nil, nil
 		}

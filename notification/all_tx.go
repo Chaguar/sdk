@@ -57,7 +57,7 @@ type AllTxHandler interface {
 	HandleBatch(ctx context.Context, batch AllTxBatch) error
 }
 
-// AllTxProcessor is the internal callback interface used by fabricx.Peer.StreamAllTransactions.
+// AllTxProcessor is the internal callback interface used by chaguar.Peer.StreamAllTransactions.
 // It is satisfied by the queue AllTxStreamer hands to the peer for each Stream call.
 //
 // ProcessBatch is called from the stream's receive loop, sequentially and in block
@@ -79,7 +79,7 @@ type StreamAllRequest struct {
 	// service code, but StatusMalformed is coarser (it matches every malformed-
 	// envelope variant the underlying service reports) and
 	// StatusEndorsementPolicyFailure maps onto the same code as
-	// StatusInvalidSignature, since the Fabric-X committer doesn't distinguish
+	// StatusInvalidSignature, since the Chaguar committer doesn't distinguish
 	// the two. StatusUnrecognized names no fixed service code, so filtering a
 	// stream by it alone matches nothing.
 	FilterStatus []blocks.Status
@@ -95,7 +95,7 @@ type StreamAllRequest struct {
 }
 
 // AllTxPeer is the interface for opening a StreamAllTransactions stream.
-// It is satisfied by network/fabricx.Peer.
+// It is satisfied by network/chaguar.Peer.
 type AllTxPeer interface {
 	StreamAllTransactions(ctx context.Context, req *StreamAllRequest, processor AllTxProcessor) error
 }
@@ -116,7 +116,7 @@ var ErrStreamClosed = errors.New("all-tx stream closed by peer")
 // slowing the stream down the only safe response to a persistently slow handler.
 const DefaultQueueDepth = 64
 
-// AllTxStreamer subscribes to all committed transactions via the Fabric-X sidecar's
+// AllTxStreamer subscribes to all committed transactions via the Chaguar sidecar's
 // StreamAllTransactions RPC. It is the companion to Notifier: where Notifier tracks
 // specific txIDs you submitted, AllTxStreamer delivers every committed transaction
 // (optionally filtered by namespace or status) as a real-time event feed.

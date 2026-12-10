@@ -4,7 +4,7 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-// Package queryservice reads world state from the Fabric-X committer's query
+// Package queryservice reads world state from the Chaguar committer's query
 // service, so an application can do without a local copy of the state.
 package queryservice
 

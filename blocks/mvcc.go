@@ -38,7 +38,7 @@ type MVCCValidator struct {
 	// committerpb.Status, cast to int32) recorded in Transaction.RawCode — for
 	// StatusCommitted, StatusMVCCConflict, and StatusUnknown, the three outcomes
 	// checkNs and Validate produce. A caller that emulates a specific ledger's wire
-	// format sets these (see blocks/fabric and blocks/fabricx); most callers only care
+	// format sets these (see blocks/fabric and blocks/chaguar); most callers only care
 	// about Transaction.Status and can leave Codes nil — a status with no entry
 	// resolves to UncustomizedCode.
 	Codes map[Status]int32
@@ -136,8 +136,8 @@ func (l *MVCCValidator) checkNs(ns string, reads []KVRead) (Status, string, erro
 		if rec != nil && rec.IsDelete && !l.monotonicVersions {
 			// Classic Fabric removes a deleted key, so a tombstone (kept by a
 			// store that preserves its version counter across a delete) counts
-			// as no record. Fabric-X keeps the row and its version, so there a
-			// tombstone is checked like any other record. Fabric-X blocks never
+			// as no record. Chaguar keeps the row and its version, so there a
+			// tombstone is checked like any other record. Chaguar blocks never
 			// use IsDelete.
 			rec = nil
 		}

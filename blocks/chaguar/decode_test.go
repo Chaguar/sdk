@@ -4,7 +4,7 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-package fabricx
+package chaguar
 
 import (
 	"testing"
@@ -15,7 +15,7 @@ import (
 )
 
 // TestDecodeNamespacesNilValueIsNotDelete pins that a nil-value write decodes as
-// an ordinary write, not a delete. Fabric-X keeps the key and bumps its version,
+// an ordinary write, not a delete. Chaguar keeps the key and bumps its version,
 // so stores must keep it as a versioned record (see DecodeNamespaces).
 func TestDecodeNamespacesNilValueIsNotDelete(t *testing.T) {
 	version := uint64(4)

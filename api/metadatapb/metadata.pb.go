@@ -26,7 +26,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Metadata is the SDK-defined content of a Fabric-X transaction, stored
+// Metadata is the SDK-defined content of a Chaguar transaction, stored
 // marshaled in Tx.metadata[0]. The rest of Tx.metadata is left for other
 // consumers.
 type Metadata struct {

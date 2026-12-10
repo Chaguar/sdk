@@ -207,7 +207,7 @@ func TestVersion(t *testing.T) {
 
 func TestGetState_MonotonicVersion(t *testing.T) {
 	// With monotonicVersions=true the read's version must use WriteRecord.Version,
-	// not the block/tx numbers. This is what Fabric-X committer expects.
+	// not the block/tx numbers. This is what Chaguar committer expects.
 	store := &mockSnapshot{data: map[string]*blocks.WriteRecord{
 		"ns/a": {BlockNum: 5, TxNum: 1, Version: 3, Value: []byte("v")},
 	}}
@@ -244,7 +244,7 @@ func TestGetState_BlockTxVersion(t *testing.T) {
 }
 
 func TestGetState_MonotonicTombstoneKeepsVersion(t *testing.T) {
-	// Fabric-X keeps a deleted key's row and version, so a read of it must
+	// Chaguar keeps a deleted key's row and version, so a read of it must
 	// carry that version or the committer rejects it.
 	store := &mockSnapshot{data: map[string]*blocks.WriteRecord{
 		"ns/a": {BlockNum: 5, Version: 3, Value: []byte("stale"), IsDelete: true},

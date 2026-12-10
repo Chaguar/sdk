@@ -4,7 +4,7 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-package fabricx
+package chaguar
 
 import (
 	"bytes"
@@ -113,7 +113,7 @@ func TestToProtoFilterStatus(t *testing.T) {
 			want: []committerpb.Status{committerpb.Status_COMMITTED},
 		},
 		{
-			name: "endorsement policy failure has no distinct Fabric-X code: expands to the signature-invalid code",
+			name: "endorsement policy failure has no distinct Chaguar code: expands to the signature-invalid code",
 			in:   []blocks.Status{blocks.StatusEndorsementPolicyFailure},
 			want: []committerpb.Status{committerpb.Status_ABORTED_SIGNATURE_INVALID},
 		},

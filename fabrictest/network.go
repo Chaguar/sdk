@@ -23,8 +23,8 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/blocks/chaguar"
 	"github.com/Chaguar/sdk/blocks/fabric"
-	"github.com/Chaguar/sdk/blocks/fabricx"
 	"github.com/Chaguar/sdk/state"
 )
 
@@ -61,17 +61,17 @@ type Network struct {
 func Start(ctx context.Context, networkType string, cfg Config) (*Network, error) {
 	logger := sdk.NewStdLogger("fabrictest")
 
-	// some specifics for either fabric or fabric-x
+	// some specifics for either fabric or chaguar
 	var parser blocks.BlockParser
 	var newValidator func(blocks.RecordGetter, sdk.Logger) *blocks.MVCCValidator
 
 	switch networkType {
 	case "fabric":
 		parser, newValidator = fabric.NewBlockParser(logger), fabric.NewMVCCValidator
-	case "fabric-x":
-		parser, newValidator = fabricx.NewBlockParser(logger), fabricx.NewMVCCValidator
+	case "chaguar":
+		parser, newValidator = chaguar.NewBlockParser(logger), chaguar.NewMVCCValidator
 	default:
-		return nil, errors.New("networkType must be fabric or fabric-x")
+		return nil, errors.New("networkType must be fabric or chaguar")
 	}
 
 	db, err := state.NewRevertibleDB("mychannel", cmp.Or(cfg.DB, ":memory:"))

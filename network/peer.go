@@ -26,8 +26,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// Peer is a gRPC client for a Fabric peer or Fabric-X committer sidecar.
-// Use the protocol-specific constructors in network/fabric or network/fabricx for a
+// Peer is a gRPC client for a Fabric peer or Chaguar committer sidecar.
+// Use the protocol-specific constructors in network/fabric or network/chaguar for a
 // higher-level API that pre-binds a channel and signer.
 type Peer struct {
 	conn *grpc.ClientConn
@@ -80,7 +80,7 @@ type BlockProcessor interface {
 
 // SubscribeBlocks connects to the peer DeliverWithPrivateData service and streams blocks
 // from the given starting block number, invoking the provided handler for each block.
-// signer may be nil for Fabric-X, but not for Fabric.
+// signer may be nil for Chaguar, but not for Fabric.
 func (p *Peer) SubscribeBlocks(ctx context.Context, channel string, startBlock uint64, signer sdk.Signer, processor BlockProcessor) error {
 	deliverClient := peer.NewDeliverClient(p.conn)
 

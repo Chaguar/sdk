@@ -11,7 +11,7 @@ SPDX-License-Identifier: Apache-2.0
 // Every store implements KVS: it is kept up to date by handing it committed
 // blocks, and it opens consistent read views (snapshots) of the latest or an
 // earlier height. VersionedDB is a SQLite-backed store that keeps the full
-// history. The queryservice subpackage reads from the Fabric-X query service
+// history. The queryservice subpackage reads from the Chaguar query service
 // instead of keeping state locally.
 package state
 

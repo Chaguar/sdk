@@ -22,7 +22,7 @@ type TxPackager interface {
 	PackageTx(sdk.Endorsement) (*common.Envelope, error)
 }
 
-// Submitter can be used on both Fabric and Fabric-X.
+// Submitter can be used on both Fabric and Chaguar.
 type Submitter struct {
 	orderers []*Orderer
 	packager TxPackager
@@ -32,7 +32,7 @@ type Submitter struct {
 }
 
 // NewSubmitter dials all configured orderers and returns a Submitter.
-// Prefer the protocol-specific constructors in network/fabric or network/fabricx over calling this directly.
+// Prefer the protocol-specific constructors in network/fabric or network/chaguar over calling this directly.
 func NewSubmitter(ctx context.Context, config []OrdererConf, packager TxPackager, waitAfterSubmit time.Duration, logger sdk.Logger) (*Submitter, error) {
 	if len(config) == 0 {
 		return nil, errors.New("no orderers configured")

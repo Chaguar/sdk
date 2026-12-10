@@ -154,8 +154,8 @@ func testDelete(t *testing.T, s *testSetup) {
 		if rec == nil || !rec.IsDelete {
 			t.Errorf("expected IsDelete=true, got %+v", rec)
 		}
-	case "fabric-x":
-		// Fabric-X stores nil value as NULL; there is no deletion tombstone.
+	case "chaguar":
+		// Chaguar stores nil value as NULL; there is no deletion tombstone.
 		if rec == nil || rec.IsDelete || rec.Value != nil {
 			t.Errorf("expected nil value with IsDelete=false, got %+v", rec)
 		}
@@ -202,7 +202,7 @@ func testSimulationPutAndDelState(t *testing.T, s *testSetup) {
 		if recAlpha == nil || !recAlpha.IsDelete {
 			t.Errorf("expected IsDelete=true for alpha, got %+v", recAlpha)
 		}
-	case "fabric-x":
+	case "chaguar":
 		if recAlpha == nil || recAlpha.IsDelete || recAlpha.Value != nil {
 			t.Errorf("expected nil value with IsDelete=false for alpha, got %+v", recAlpha)
 		}
@@ -403,7 +403,7 @@ func testInputArgsAndEvents(t *testing.T, s *testSetup) {
 	}
 
 	// payload: the generic ExecutionResult.Payload channel, committed on both
-	// backends (ChaincodeAction.Response.Payload on Fabric, metadata[0] on Fabric-X).
+	// backends (ChaincodeAction.Response.Payload on Fabric, metadata[0] on Chaguar).
 	if string(tx.Payload) != string(responsePayload) {
 		t.Errorf("payload: got %q, want %q", tx.Payload, responsePayload)
 	}
@@ -481,13 +481,13 @@ func (c *txStatusCapture) Handle(_ context.Context, events []notification.TxStat
 	return nil
 }
 
-// testStreamAllTransactions exercises the Fabric-X sidecar's StreamBlocks
+// testStreamAllTransactions exercises the Chaguar sidecar's StreamBlocks
 // RPC (as opposed to testNotifications, which exercises OpenNotificationStream).
 // Unlike OpenNotificationStream, fabrictest implements this RPC, so it runs against
-// every fabric-x backend rather than being gated on s.supportsNotifications.
+// every chaguar backend rather than being gated on s.supportsNotifications.
 func testStreamAllTransactions(t *testing.T, s *testSetup) {
 	if s.peer == nil {
-		t.Skip("StreamAllTransactions requires a fabric-x peer")
+		t.Skip("StreamAllTransactions requires a chaguar peer")
 	}
 
 	key := t.Name() + "/" + rand.Text()

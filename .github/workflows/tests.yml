@@ -49,8 +49,8 @@ jobs:
           files: ./coverage.out
           fail_ci_if_error: false
 
-  fabric-x:
-    name: Fabric-X Committer Integration
+  chaguar:
+    name: Chaguar Committer Integration
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -67,17 +67,17 @@ jobs:
             tools/go.sum
 
       - name: Extract committer crypto
-        run: make init-x
+        run: make init-chaguar
 
       - name: Start committer
-        run: make start-x
+        run: make start-chaguar
 
-      - name: Run Fabric-X committer tests
-        run: make test-x
+      - name: Run Chaguar committer tests
+        run: make test-chaguar
 
       - name: Stop committer
         if: always()
-        run: make stop-x
+        run: make stop-chaguar
 
   fablo:
     name: Fablo Integration

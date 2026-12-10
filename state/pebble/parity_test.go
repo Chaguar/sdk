@@ -788,7 +788,7 @@ func TestParityTimeTravelAcrossTombstone(t *testing.T) {
 }
 
 // simulateReadSetVersion mirrors how an endorser picks the read-set version for
-// each protocol, so this suite can check a backend against both. Fabric-X reads
+// each protocol, so this suite can check a backend against both. Chaguar reads
 // the backend's own per-key counter; classic Fabric reads (BlockNum, TxNum) of
 // the last write instead and never looks at the counter at all.
 func simulateReadSetVersion(rec *blocks.WriteRecord, monotonicVersions bool) (blockNum, txNum uint64) {
@@ -808,7 +808,7 @@ func simulateReadSetVersion(rec *blocks.WriteRecord, monotonicVersions bool) (bl
 // that's metadata every backend records verbatim regardless of its internal
 // version scheme, so it must hold for every backend unconditionally.
 //
-// Fabric-X's reference is an independent MAX(version)+1-per-key counter,
+// Chaguar's reference is an independent MAX(version)+1-per-key counter,
 // incrementing on every step including deletes (a delete consumes a version slot
 // too — see TestParityDeleteNeverWrittenKey) and never resetting. A backend
 // passes only if its own counter, fed through simulateReadSetVersion, matches
@@ -834,11 +834,11 @@ func TestParityProtocolVersionCompatibility(t *testing.T) {
 		for _, monotonic := range []bool{false, true} {
 			protocol := "fabric"
 			if monotonic {
-				protocol = "fabric-x"
+				protocol = "chaguar"
 			}
 			t.Run(protocol, func(t *testing.T) {
 				kvs := b.openFresh(t, 8)
-				fabricXRef := uint64(0)
+				chaguarRef := uint64(0)
 
 				for _, s := range steps {
 					w := blocks.KVWrite{Key: "k", IsDelete: s.isDelete}
@@ -847,8 +847,8 @@ func TestParityProtocolVersionCompatibility(t *testing.T) {
 					}
 					mustHandle(t, kvs, mkBlock(s.block, int64(s.tx), s.txID, true, "ns1", w)) //nolint:gosec // small test constants.
 
-					wantFabricX := fabricXRef
-					fabricXRef++
+					wantChaguar := chaguarRef
+					chaguarRef++
 					if s.isDelete {
 						continue // absent afterward; nothing to read back
 					}
@@ -857,9 +857,9 @@ func TestParityProtocolVersionCompatibility(t *testing.T) {
 					gotBlock, gotTx := simulateReadSetVersion(rec, monotonic)
 
 					if monotonic {
-						if gotBlock != wantFabricX || gotTx != 0 {
-							t.Errorf("after block %d: fabric-x read-set version = (%d,%d), want (%d,0)",
-								s.block, gotBlock, gotTx, wantFabricX)
+						if gotBlock != wantChaguar || gotTx != 0 {
+							t.Errorf("after block %d: chaguar read-set version = (%d,%d), want (%d,0)",
+								s.block, gotBlock, gotTx, wantChaguar)
 						}
 					} else if gotBlock != s.block || gotTx != s.tx {
 						t.Errorf("after block %d: fabric read-set version = (%d,%d), want (%d,%d)",

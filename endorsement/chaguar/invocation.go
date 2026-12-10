@@ -4,7 +4,7 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-package fabricx
+package chaguar
 
 import (
 	"crypto/rand"
@@ -25,21 +25,21 @@ var _ endorsement.InvocationBuilder = InvocationBuilder{}
 const nonceSize = 24
 
 // NewInvocationBuilder returns an InvocationBuilder that produces header-only
-// Fabric-X invocations. signer may be nil, for anonymous invocations; see
+// Chaguar invocations. signer may be nil, for anonymous invocations; see
 // NewInvocation.
 func NewInvocationBuilder(signer sdk.Signer) InvocationBuilder {
 	return InvocationBuilder{signer: signer}
 }
 
-// InvocationBuilder creates Fabric-X-format invocations, optionally on behalf
+// InvocationBuilder creates Chaguar-format invocations, optionally on behalf
 // of a signer.
 type InvocationBuilder struct {
 	signer sdk.Signer
 }
 
-// NewInvocation builds an invocation for the Fabric-X path. It carries only the
+// NewInvocation builds an invocation for the Chaguar path. It carries only the
 // header, leaving out the proposal payload, the proposal hash and the chaincode
-// header extension, none of which a Fabric-X envelope reads.
+// header extension, none of which a Chaguar envelope reads.
 //
 // chaincodeVersion is Fabric's chaincode-version convention; it is unread on
 // this path but accepted so both protocols' builders satisfy the same

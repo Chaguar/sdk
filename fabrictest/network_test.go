@@ -20,7 +20,7 @@ import (
 )
 
 func TestCutBlock_AdvancesHeightAndProducesEmptyBlock(t *testing.T) {
-	n, err := Start(t.Context(), "fabric-x", Config{})
+	n, err := Start(t.Context(), "chaguar", Config{})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -53,7 +53,7 @@ func TestCutBlock_AdvancesHeightAndProducesEmptyBlock(t *testing.T) {
 // at the network concurrently (run with -race) to verify CutBlock doesn't race
 // with testOrderer.batchingLoop over block numbering or world-state writes.
 func TestCutBlock_ConcurrentWithBroadcast(t *testing.T) {
-	n, err := Start(t.Context(), "fabric-x", Config{})
+	n, err := Start(t.Context(), "chaguar", Config{})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}

@@ -4,7 +4,7 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-// package fabrictest mimics a minimal Fabric or Fabric-X network for tests.
+// package fabrictest mimics a minimal Fabric or Chaguar network for tests.
 // It implements the orderer Broadcast API and the peer Deliver endpoint.
 package fabrictest
 
@@ -46,7 +46,7 @@ const (
 )
 
 // newLedger opens a ledger on db. An empty db starts a new chain at the genesis
-// block, as a real Fabric or Fabric-X channel does; otherwise the chain continues
+// block, as a real Fabric or Chaguar channel does; otherwise the chain continues
 // after the stored tip.
 func newLedger(ctx context.Context, db *state.RevertibleDB, parser blocks.BlockParser, validator *blocks.MVCCValidator) (*ledger, error) {
 	l := &ledger{
@@ -97,7 +97,7 @@ func (l *ledger) storedTip() (*common.BlockHeader, error) {
 }
 
 // makeGenesisBlock creates block 0: a config block holding a single CONFIG envelope,
-// mirroring the shape Fabric and Fabric-X networks start from. A real network stores
+// mirroring the shape Fabric and Chaguar networks start from. A real network stores
 // the channel configuration in it; fabrictest uses an empty channel group with
 // sequence zero so parsers can decode it like a real genesis configuration.
 //

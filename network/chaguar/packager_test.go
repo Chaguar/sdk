@@ -4,7 +4,7 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-package fabricx
+package chaguar
 
 import (
 	"bytes"
@@ -28,10 +28,10 @@ import (
 	"github.com/Chaguar/common/protoutil"
 	sdk "github.com/Chaguar/sdk"
 	"github.com/Chaguar/sdk/blocks"
-	bfabx "github.com/Chaguar/sdk/blocks/fabricx"
+	bchag "github.com/Chaguar/sdk/blocks/chaguar"
 	"github.com/Chaguar/sdk/endorsement"
+	echag "github.com/Chaguar/sdk/endorsement/chaguar"
 	efab "github.com/Chaguar/sdk/endorsement/fabric"
-	efabx "github.com/Chaguar/sdk/endorsement/fabricx"
 	"github.com/Chaguar/sdk/identity"
 	nfab "github.com/Chaguar/sdk/network/fabric"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
@@ -92,14 +92,14 @@ func newEndorsement(t *testing.T, client sdk.Signer) sdk.Endorsement {
 	t.Helper()
 	endorser, _ := newMSPSigner(t, "Org2MSP")
 
-	inv, err := efabx.NewInvocationBuilder(client).NewInvocation("mychannel", "myns", "v1", 3, [][]byte{[]byte("fn")})
+	inv, err := echag.NewInvocationBuilder(client).NewInvocation("mychannel", "myns", "v1", 3, [][]byte{[]byte("fn")})
 	if err != nil {
 		t.Fatalf("NewInvocation: %v", err)
 	}
 	res := endorsement.Success(blocks.ReadWriteSet{
 		Writes: []blocks.KVWrite{{Key: "a", Value: []byte("va")}},
 	}, "", nil, nil)
-	resp, err := efabx.NewEndorsementBuilder(endorser).Endorse(inv, res)
+	resp, err := echag.NewEndorsementBuilder(endorser).Endorse(inv, res)
 	if err != nil {
 		t.Fatalf("Endorse: %v", err)
 	}
@@ -231,7 +231,7 @@ func TestCreateTx_TamperedPayload(t *testing.T) {
 	}
 }
 
-// checkOrdererStructure mirrors the structure check fabric-x-orderer (v1.0.9+, #1330) runs on
+// checkOrdererStructure mirrors the structure check Chaguar orderer (v1.0.9+, #1330) runs on
 // every request in SigFilter.requestToSignedData, whether or not it verifies client signatures:
 // a non-empty nonce, TxId == ComputeTxID(nonce, creator), and a creator that parses as an
 // msppb.Identity. The SDK's integration test cannot catch a violation, because the committer
@@ -277,7 +277,7 @@ func TestCreateTx_OrdererStructure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	resp, err := efabx.NewEndorsementBuilder(endorser).Endorse(inv, endorsement.Success(blocks.ReadWriteSet{
+	resp, err := echag.NewEndorsementBuilder(endorser).Endorse(inv, endorsement.Success(blocks.ReadWriteSet{
 		Writes: []blocks.KVWrite{{Key: "a", Value: []byte("va")}},
 	}, "", nil, nil))
 	if err != nil {
@@ -410,7 +410,7 @@ func TestPackageTx_Signed(t *testing.T) {
 
 // TestCreateTx_RemoteEndorserProposal: a client sends remote endorsers a Fabric
 // SignedProposal, which fabric.Parse only accepts as an ENDORSER_TRANSACTION.
-// The packaged envelope must still be a MESSAGE, or Fabric-X ignores it.
+// The packaged envelope must still be a MESSAGE, or Chaguar ignores it.
 func TestCreateTx_RemoteEndorserProposal(t *testing.T) {
 	client, _ := newMSPSigner(t, "Org1MSP")
 	endorser, _ := newMSPSigner(t, "Org2MSP")
@@ -426,7 +426,7 @@ func TestCreateTx_RemoteEndorserProposal(t *testing.T) {
 	res := endorsement.Success(blocks.ReadWriteSet{
 		Writes: []blocks.KVWrite{{Key: "a", Value: []byte("va")}},
 	}, "", nil, nil)
-	resp, err := efabx.NewEndorsementBuilder(endorser).Endorse(inv, res)
+	resp, err := echag.NewEndorsementBuilder(endorser).Endorse(inv, res)
 	if err != nil {
 		t.Fatalf("Endorse: %v", err)
 	}
@@ -435,12 +435,12 @@ func TestCreateTx_RemoteEndorserProposal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateTx: %v", err)
 	}
-	tx, err := bfabx.NewBlockParser(sdk.NoOpLogger{}).ParseTx(env)
+	tx, err := bchag.NewBlockParser(sdk.NoOpLogger{}).ParseTx(env)
 	if err != nil {
 		t.Fatalf("ParseTx: %v", err)
 	}
 	if tx == nil {
-		t.Fatal("the Fabric-X parser skipped the transaction")
+		t.Fatal("the Chaguar parser skipped the transaction")
 	}
 	if tx.ID != inv.TxID {
 		t.Errorf("tx id %q, want %q", tx.ID, inv.TxID)
@@ -497,13 +497,13 @@ func TestPackageTx_CertificateIDEndorsement(t *testing.T) {
 	certBlock, _ := pem.Decode(endorserCert)
 	certDigest := sha256.Sum256(certBlock.Bytes)
 	wantIDs := []string{"", certificateID, hex.EncodeToString(certDigest[:])}
-	inv, err := efabx.NewInvocationBuilder(client).NewInvocation("mychannel", "myns", "v1", 3, nil)
+	inv, err := echag.NewInvocationBuilder(client).NewInvocation("mychannel", "myns", "v1", 3, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var responses []*peer.ProposalResponse
 	for _, signer := range []sdk.Signer{endorser, compact, hashed} {
-		resp, err := efabx.NewEndorsementBuilder(signer).Endorse(inv, endorsement.Success(blocks.ReadWriteSet{
+		resp, err := echag.NewEndorsementBuilder(signer).Endorse(inv, endorsement.Success(blocks.ReadWriteSet{
 			Writes: []blocks.KVWrite{{Key: "a", Value: []byte("va")}},
 		}, "", nil, nil))
 		if err != nil {

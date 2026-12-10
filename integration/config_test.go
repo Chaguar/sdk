@@ -16,7 +16,7 @@ import (
 )
 
 func TestSynchronizer_ConfigGenesis(t *testing.T) {
-	for _, networkType := range []string{"fabric", "fabric-x"} {
+	for _, networkType := range []string{"fabric", "chaguar"} {
 		t.Run(networkType, func(t *testing.T) {
 			s := newWithTestBackend(t, networkType)
 			deadline := time.NewTimer(10 * time.Second)

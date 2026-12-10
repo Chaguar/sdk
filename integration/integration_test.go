@@ -24,15 +24,15 @@ import (
 	"github.com/Chaguar/common/api/msppb"
 	sdk "github.com/Chaguar/sdk"
 	"github.com/Chaguar/sdk/blocks"
-	bfabx "github.com/Chaguar/sdk/blocks/fabricx"
+	bchag "github.com/Chaguar/sdk/blocks/chaguar"
 	"github.com/Chaguar/sdk/endorsement"
+	echag "github.com/Chaguar/sdk/endorsement/chaguar"
 	efab "github.com/Chaguar/sdk/endorsement/fabric"
-	efabx "github.com/Chaguar/sdk/endorsement/fabricx"
 	"github.com/Chaguar/sdk/fabrictest"
 	"github.com/Chaguar/sdk/identity"
 	"github.com/Chaguar/sdk/network"
+	nchag "github.com/Chaguar/sdk/network/chaguar"
 	nfab "github.com/Chaguar/sdk/network/fabric"
-	nfabx "github.com/Chaguar/sdk/network/fabricx"
 	"github.com/Chaguar/sdk/state"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
 	"google.golang.org/grpc/grpclog"
@@ -62,15 +62,15 @@ func TestFablo(t *testing.T) {
 	runAll(t, newFabloSetup(t))
 }
 
-func TestFabricX(t *testing.T) {
-	runAll(t, newWithTestBackend(t, "fabric-x"))
+func TestChaguar(t *testing.T) {
+	runAll(t, newWithTestBackend(t, "chaguar"))
 }
 
-// TestFabricXCommitter runs the full test corpus against a real Fabric-X
+// TestChaguarCommitter runs the full test corpus against a real Chaguar
 // committer. It is skipped automatically in short mode.
-func TestFabricXCommitter(t *testing.T) {
+func TestChaguarCommitter(t *testing.T) {
 	if testing.Short() {
-		t.Skip("skipping fabric-x committer tests in short mode")
+		t.Skip("skipping chaguar committer tests in short mode")
 	}
 
 	s := newTestCommitterSetup(t)
@@ -83,7 +83,7 @@ func TestFabricXCommitter(t *testing.T) {
 // TestFabricTestTwoTransactions verifies that two transactions land in the same block
 // when MaxTxPerBlock > 1.
 func TestFabricTestTwoTransactions(t *testing.T) {
-	for _, nt := range []string{"fabric", "fabric-x"} {
+	for _, nt := range []string{"fabric", "chaguar"} {
 		t.Run(nt, func(t *testing.T) {
 			s := newWithTestBackend(t, nt, fabrictest.Config{
 				BlockCutTime:  time.Second,
@@ -128,17 +128,17 @@ func (h *captureHandler) findTx(txID string) *blocks.Transaction {
 type testSetup struct {
 	channel               string
 	namespace             string
-	networkType           string // "fabric" or "fabric-x"
+	networkType           string // "fabric" or "chaguar"
 	localDB               *state.VersionedDB
 	monotonicVersions     bool
 	invocations           endorsement.InvocationBuilder
 	builders              []endorsement.Builder
 	submitter             *network.Submitter
 	capture               *captureHandler
-	peer                  *nfabx.Peer        // non-nil only for fabric-x
-	supportsNotifications bool               // true only for the real Fabric-X committer
-	queryService          network.PeerConf   // set only for the real Fabric-X committer
-	unsignedSubmitter     *network.Submitter // set only for the real Fabric-X committer
+	peer                  *nchag.Peer        // non-nil only for chaguar
+	supportsNotifications bool               // true only for the real Chaguar committer
+	queryService          network.PeerConf   // set only for the real Chaguar committer
+	unsignedSubmitter     *network.Submitter // set only for the real Chaguar committer
 }
 
 type config struct {
@@ -235,10 +235,10 @@ func newFabloSetup(t *testing.T) *testSetup {
 	return s
 }
 
-// newTestCommitterSetup returns a testSetup pointed at a running Fabric-X test committer.
+// newTestCommitterSetup returns a testSetup pointed at a running Chaguar test committer.
 //
 // It uses the crypto material embedded in the committer image (extracted into
-// testdata/crypto by `make init-x`): the client@peer-org-0 identity for signing
+// testdata/crypto by `make init-chaguar`): the client@peer-org-0 identity for signing
 // and mTLS. Endpoints are dialled as "localhost" so they match the "localhost"
 // SAN in the committer's server certificates (the mock orderer cert in
 // particular has no 127.0.0.1 SAN).
@@ -278,20 +278,20 @@ func newTestCommitterSetup(t *testing.T) *testSetup {
 
 	conn, err := net.DialTimeout("tcp", cfg.Peer.Address, time.Second)
 	if err != nil {
-		t.Fatalf("fabric-x committer not running (start with make start-x)")
+		t.Fatalf("chaguar committer not running (start with make start-chaguar)")
 	}
 	if err := conn.Close(); err != nil {
 		t.Fatalf("close connectivity probe: %v", err)
 	}
 
-	s := newSetup(t, "fabric-x", cfg)
+	s := newSetup(t, "chaguar", cfg)
 	s.supportsNotifications = true
 	s.queryService = cfg.Peer
 	s.queryService.Address = "localhost:7001"
 
 	// An unsigned submitter accepts transactions from any creator, so the
 	// signer tests can submit what other identities built and endorsed.
-	s.unsignedSubmitter, err = nfabx.NewSubmitter(t.Context(), cfg.Orderers, nil, 0, sdk.NewTestLogger(t, "fabric-x-unsigned"))
+	s.unsignedSubmitter, err = nchag.NewSubmitter(t.Context(), cfg.Orderers, nil, 0, sdk.NewTestLogger(t, "chaguar-unsigned"))
 	if err != nil {
 		t.Fatalf("NewSubmitter (unsigned): %v", err)
 	}
@@ -314,7 +314,7 @@ func newSetup(t *testing.T, networkType string, cfg config) *testSetup {
 		signer = testSigner{}
 	}
 
-	monotonicVersions := networkType == "fabric-x"
+	monotonicVersions := networkType == "chaguar"
 	localDB, err := state.NewWriteDB(cfg.Channel, fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()))
 	if err != nil {
 		t.Fatalf("state.NewSqlite: %v", err)
@@ -327,7 +327,7 @@ func newSetup(t *testing.T, networkType string, cfg config) *testSetup {
 	var invocations endorsement.InvocationBuilder
 	var submitter *network.Submitter
 	var sync *network.Synchronizer
-	var fxPeer *nfabx.Peer
+	var fxPeer *nchag.Peer
 	switch networkType {
 	case "fabric":
 		builder = efab.NewEndorsementBuilder(signer)
@@ -337,17 +337,17 @@ func newSetup(t *testing.T, networkType string, cfg config) *testSetup {
 			t.Fatalf("NewSynchronizaer: %v", err)
 		}
 		submitter, err = nfab.NewSubmitter(t.Context(), cfg.Orderers, signer, 0, log)
-	case "fabric-x":
-		builder = efabx.NewEndorsementBuilder(signer)
-		invocations = efabx.NewInvocationBuilder(signer)
-		fxPeer, err = nfabx.NewPeer(cfg.Peer, cfg.Channel)
+	case "chaguar":
+		builder = echag.NewEndorsementBuilder(signer)
+		invocations = echag.NewInvocationBuilder(signer)
+		fxPeer, err = nchag.NewPeer(cfg.Peer, cfg.Channel)
 		if err != nil {
 			t.Fatalf("NewPeer: %v", err)
 		}
 		sync, err = network.NewSynchronizer(
 			localDB,
 			fxPeer,
-			blocks.NewProcessor(bfabx.NewBlockParser(log), []blocks.BlockHandler{localDB, capture}),
+			blocks.NewProcessor(bchag.NewBlockParser(log), []blocks.BlockHandler{localDB, capture}),
 			log,
 		)
 		if err != nil {
@@ -355,7 +355,7 @@ func newSetup(t *testing.T, networkType string, cfg config) *testSetup {
 		}
 		// Sign the envelopes, as an orderer that verifies client signatures requires.
 		// Not verified in test committer or fabrictest.
-		submitter, err = nfabx.NewSubmitter(t.Context(), cfg.Orderers, signer, 0, log)
+		submitter, err = nchag.NewSubmitter(t.Context(), cfg.Orderers, signer, 0, log)
 	}
 	if err != nil {
 		t.Fatalf("NewSubmitter: %v", err)
@@ -537,7 +537,7 @@ type testSigner struct{}
 
 func (testSigner) Sign(_ []byte) ([]byte, error) { return []byte("sig"), nil }
 
-// Serialize returns a valid msppb.Identity so the Fabric-X packager, which
+// Serialize returns a valid msppb.Identity so the Chaguar packager, which
 // decodes the endorser identity as msppb.Identity, can parse it. This mirrors
 // the real identity.Signer, whose msp.SerializedIdentity is wire-compatible.
 func (testSigner) Serialize() ([]byte, error) {

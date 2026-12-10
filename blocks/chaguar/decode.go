@@ -4,7 +4,7 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-package fabricx
+package chaguar
 
 import (
 	"fmt"
@@ -15,7 +15,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// Metadata is the SDK-defined content of a Fabric-X transaction's metadata.
+// Metadata is the SDK-defined content of a Chaguar transaction's metadata.
 type Metadata struct {
 	Event     []byte
 	EventName string
@@ -60,10 +60,10 @@ func DecodeMetadata(metadata [][]byte) Metadata {
 	}
 }
 
-// DecodeNamespaces converts Fabric-X TxNamespace protos into the SDK's
+// DecodeNamespaces converts Chaguar TxNamespace protos into the SDK's
 // protocol-neutral per-namespace read/write sets.
 //
-// Writes never get IsDelete set, on purpose. Fabric-X has no delete: a nil
+// Writes never get IsDelete set, on purpose. Chaguar has no delete: a nil
 // value is stored as a NULL value at the next version, and the key keeps
 // existing.
 func DecodeNamespaces(namespaces []*applicationpb.TxNamespace) []blocks.NsReadWriteSet {

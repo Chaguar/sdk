@@ -83,7 +83,7 @@ func TestBlockHeader_DataHashCoversData(t *testing.T) {
 // TestChainInfo_MatchesDeliveredHeaders pins that the hashes GetBlockchainInfo reports
 // are the same ones in the delivered headers — a client comparing the two must agree.
 func TestChainInfo_MatchesDeliveredHeaders(t *testing.T) {
-	n, err := Start(t.Context(), "fabric-x", Config{})
+	n, err := Start(t.Context(), "chaguar", Config{})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -116,7 +116,7 @@ func TestChainInfo_MatchesDeliveredHeaders(t *testing.T) {
 // TestRevert_RechainsOntoNewTip pins that a block cut after a revert chains onto the
 // block it actually follows, not onto the discarded fork.
 func TestRevert_RechainsOntoNewTip(t *testing.T) {
-	n, err := Start(t.Context(), "fabric-x", Config{})
+	n, err := Start(t.Context(), "chaguar", Config{})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}

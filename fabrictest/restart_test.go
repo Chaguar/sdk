@@ -37,7 +37,7 @@ func dial(t *testing.T, port int) *grpc.ClientConn {
 	return conn
 }
 
-// sidecarInfo asks the peer for chain info the Fabric-X way.
+// sidecarInfo asks the peer for chain info the Chaguar way.
 func sidecarInfo(t *testing.T, n *Network) *common.BlockchainInfo {
 	t.Helper()
 	info, err := committerpb.NewSidecarServiceClient(dial(t, n.PeerPort)).GetBlockchainInfo(t.Context(), &emptypb.Empty{})
@@ -152,8 +152,8 @@ func TestRestart_ContinuesChainAndState(t *testing.T) {
 			if got := sidecarInfo(t, n); !sameInfo(got, before) {
 				t.Errorf("GetBlockchainInfo after restart: got %v, want %v", got, before)
 			}
-			// The test transaction is in Fabric-X format; classic Fabric skips it.
-			if networkType == "fabric-x" {
+			// The test transaction is in Chaguar format; classic Fabric skips it.
+			if networkType == "chaguar" {
 				if w, err := n.ledger.db.Get("basic", "k"); err != nil || w == nil || w.TxID != "a" {
 					t.Errorf("world state after restart: got %+v, %v; want the write of tx a", w, err)
 				}
@@ -169,7 +169,7 @@ func TestRestart_ContinuesChainAndState(t *testing.T) {
 }
 
 func TestRestart_Deliver(t *testing.T) {
-	n, _ := restart(t, "fabric-x")
+	n, _ := restart(t, "chaguar")
 	newest := openDeliver(t, n, &orderer.SeekPosition{Type: &orderer.SeekPosition_Newest{Newest: &orderer.SeekNewest{}}})
 	if err := n.CutBlock(t.Context()); err != nil {
 		t.Fatal(err)
@@ -195,7 +195,7 @@ func TestRestart_Deliver(t *testing.T) {
 // Revert can go back before the restart point: the db holds every block's
 // header, so the next block chains onto the right one.
 func TestRestart_Revert(t *testing.T) {
-	n, before := restart(t, "fabric-x")
+	n, before := restart(t, "chaguar")
 	for range 2 {
 		if err := n.CutBlock(t.Context()); err != nil {
 			t.Fatal(err)
