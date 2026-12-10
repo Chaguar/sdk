@@ -15,6 +15,7 @@ import (
 	sdk "github.com/Chaguar/sdk"
 	"github.com/Chaguar/sdk/blocks"
 	"github.com/Chaguar/sdk/endorsement"
+	"github.com/Chaguar/sdk/fabrictest"
 	"github.com/Chaguar/sdk/notification"
 	"github.com/Chaguar/sdk/state/queryservice"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
@@ -149,12 +150,12 @@ func testDelete(t *testing.T, s *testSetup) {
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	switch s.networkType {
-	case "fabric":
+	switch s.platform {
+	case fabrictest.Fabric:
 		if rec == nil || !rec.IsDelete {
 			t.Errorf("expected IsDelete=true, got %+v", rec)
 		}
-	case "chaguar":
+	case fabrictest.Chaguar:
 		// Chaguar stores nil value as NULL; there is no deletion tombstone.
 		if rec == nil || rec.IsDelete || rec.Value != nil {
 			t.Errorf("expected nil value with IsDelete=false, got %+v", rec)
@@ -197,12 +198,12 @@ func testSimulationPutAndDelState(t *testing.T, s *testSetup) {
 	if err != nil {
 		t.Fatalf("Get alpha: %v", err)
 	}
-	switch s.networkType {
-	case "fabric":
+	switch s.platform {
+	case fabrictest.Fabric:
 		if recAlpha == nil || !recAlpha.IsDelete {
 			t.Errorf("expected IsDelete=true for alpha, got %+v", recAlpha)
 		}
-	case "chaguar":
+	case fabrictest.Chaguar:
 		if recAlpha == nil || recAlpha.IsDelete || recAlpha.Value != nil {
 			t.Errorf("expected nil value with IsDelete=false for alpha, got %+v", recAlpha)
 		}

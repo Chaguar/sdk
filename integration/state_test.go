@@ -18,6 +18,7 @@ import (
 	sdk "github.com/Chaguar/sdk"
 	"github.com/Chaguar/sdk/blocks"
 	"github.com/Chaguar/sdk/endorsement"
+	"github.com/Chaguar/sdk/fabrictest"
 	"github.com/Chaguar/sdk/state"
 	"github.com/Chaguar/sdk/state/queryservice"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
@@ -32,7 +33,7 @@ import (
 // The expectations hold on the real Chaguar committer, so on fabrictest the
 // same cases check that the fake behaves like it.
 func testState(t *testing.T, s *testSetup) {
-	if s.networkType != "chaguar" {
+	if s.platform != fabrictest.Chaguar {
 		t.Skip("state cases encode Chaguar versions and deletes")
 	}
 

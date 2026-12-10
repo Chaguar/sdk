@@ -11,14 +11,15 @@ import (
 	"time"
 
 	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/fabrictest"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"google.golang.org/protobuf/proto"
 )
 
 func TestSynchronizer_ConfigGenesis(t *testing.T) {
-	for _, networkType := range []string{"fabric", "chaguar"} {
-		t.Run(networkType, func(t *testing.T) {
-			s := newWithTestBackend(t, networkType)
+	for _, platform := range []fabrictest.Platform{fabrictest.Fabric, fabrictest.Chaguar} {
+		t.Run(platform.String(), func(t *testing.T) {
+			s := newWithTestBackend(t, platform)
 			deadline := time.NewTimer(10 * time.Second)
 			defer deadline.Stop()
 			ticker := time.NewTicker(10 * time.Millisecond)

@@ -50,7 +50,7 @@ func init() {
 // --- backends ---
 
 func TestFabric(t *testing.T) {
-	runAll(t, newWithTestBackend(t, "fabric"))
+	runAll(t, newWithTestBackend(t, fabrictest.Fabric))
 }
 
 // TestFablo runs the full test corpus against a real two-org Fabric network
@@ -63,7 +63,7 @@ func TestFablo(t *testing.T) {
 }
 
 func TestChaguar(t *testing.T) {
-	runAll(t, newWithTestBackend(t, "chaguar"))
+	runAll(t, newWithTestBackend(t, fabrictest.Chaguar))
 }
 
 // TestChaguarCommitter runs the full test corpus against a real Chaguar
@@ -83,8 +83,8 @@ func TestChaguarCommitter(t *testing.T) {
 // TestFabricTestTwoTransactions verifies that two transactions land in the same block
 // when MaxTxPerBlock > 1.
 func TestFabricTestTwoTransactions(t *testing.T) {
-	for _, nt := range []string{"fabric", "chaguar"} {
-		t.Run(nt, func(t *testing.T) {
+	for _, nt := range []fabrictest.Platform{fabrictest.Fabric, fabrictest.Chaguar} {
+		t.Run(nt.String(), func(t *testing.T) {
 			s := newWithTestBackend(t, nt, fabrictest.Config{
 				BlockCutTime:  time.Second,
 				MaxTxPerBlock: 2,
@@ -128,7 +128,7 @@ func (h *captureHandler) findTx(txID string) *blocks.Transaction {
 type testSetup struct {
 	channel               string
 	namespace             string
-	networkType           string // "fabric" or "chaguar"
+	platform              fabrictest.Platform
 	localDB               *state.VersionedDB
 	monotonicVersions     bool
 	invocations           endorsement.InvocationBuilder
@@ -142,7 +142,7 @@ type testSetup struct {
 }
 
 type config struct {
-	NetworkType  string
+	Platform     fabrictest.Platform
 	Channel      string
 	Namespace    string
 	Peer         network.PeerConf
@@ -152,21 +152,21 @@ type config struct {
 }
 
 // newWithTestBackend returns a test setup with an in-process fake fabric from the `fabrictest` package.
-func newWithTestBackend(t *testing.T, networkType string, batching ...fabrictest.Config) *testSetup {
+func newWithTestBackend(t *testing.T, platform fabrictest.Platform, batching ...fabrictest.Config) *testSetup {
 	t.Helper()
 	var batchCfg fabrictest.Config
 	if len(batching) > 0 {
 		batchCfg = batching[0]
 	}
-	nw, err := fabrictest.Start(t.Context(), networkType, batchCfg)
+	nw, err := fabrictest.Start(t.Context(), platform, batchCfg)
 	if err != nil {
 		t.Fatalf("fabrictest.Start: %v", err)
 	}
 
 	cfg := config{
-		NetworkType: networkType,
-		Channel:     "mychannel",
-		Namespace:   "basic",
+		Platform:  platform,
+		Channel:   "mychannel",
+		Namespace: "basic",
 		Peer: network.PeerConf{
 			Address: fmt.Sprintf("127.0.0.1:%d", nw.PeerPort),
 			TLS:     network.TLSConfig{Mode: network.TLSModeNone},
@@ -177,7 +177,7 @@ func newWithTestBackend(t *testing.T, networkType string, batching ...fabrictest
 		}},
 	}
 
-	return newSetup(t, networkType, cfg)
+	return newSetup(t, platform, cfg)
 }
 
 // newFabloSetup returns a testSetup pointed at a running two-org Fablo network.
@@ -190,9 +190,9 @@ func newFabloSetup(t *testing.T) *testSetup {
 	user := path.Join(cryptoBase, "org1.example.com", "users", "User1@org1.example.com")
 
 	cfg := config{
-		NetworkType: "fabric",
-		Channel:     "mychannel",
-		Namespace:   "basic",
+		Platform:  fabrictest.Fabric,
+		Channel:   "mychannel",
+		Namespace: "basic",
 		Orderers: []network.OrdererConf{{
 			Address: "127.0.0.1:7030",
 			TLS: network.TLSConfig{
@@ -221,7 +221,7 @@ func newFabloSetup(t *testing.T) *testSetup {
 		t.Fatalf("close connectivity probe: %v", err)
 	}
 
-	s := newSetup(t, "fabric", cfg)
+	s := newSetup(t, fabrictest.Fabric, cfg)
 
 	// The fablo network enforces AND('Org1MSP.member', 'Org2MSP.member'), so
 	// we need an endorser for each org.
@@ -284,7 +284,7 @@ func newTestCommitterSetup(t *testing.T) *testSetup {
 		t.Fatalf("close connectivity probe: %v", err)
 	}
 
-	s := newSetup(t, "chaguar", cfg)
+	s := newSetup(t, fabrictest.Chaguar, cfg)
 	s.supportsNotifications = true
 	s.queryService = cfg.Peer
 	s.queryService.Address = "localhost:7001"
@@ -299,9 +299,9 @@ func newTestCommitterSetup(t *testing.T) *testSetup {
 	return s
 }
 
-func newSetup(t *testing.T, networkType string, cfg config) *testSetup {
+func newSetup(t *testing.T, platform fabrictest.Platform, cfg config) *testSetup {
 	t.Helper()
-	log := sdk.NewTestLogger(t, networkType)
+	log := sdk.NewTestLogger(t, platform.String())
 
 	var signer sdk.Signer
 	var err error
@@ -314,7 +314,7 @@ func newSetup(t *testing.T, networkType string, cfg config) *testSetup {
 		signer = testSigner{}
 	}
 
-	monotonicVersions := networkType == "chaguar"
+	monotonicVersions := platform == fabrictest.Chaguar
 	localDB, err := state.NewWriteDB(cfg.Channel, fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()))
 	if err != nil {
 		t.Fatalf("state.NewSqlite: %v", err)
@@ -328,8 +328,8 @@ func newSetup(t *testing.T, networkType string, cfg config) *testSetup {
 	var submitter *network.Submitter
 	var sync *network.Synchronizer
 	var fxPeer *nchag.Peer
-	switch networkType {
-	case "fabric":
+	switch platform {
+	case fabrictest.Fabric:
 		builder = efab.NewEndorsementBuilder(signer)
 		invocations = efab.NewInvocationBuilder(signer)
 		sync, err = nfab.NewSynchronizer(localDB, cfg.Channel, cfg.Peer, signer, log, localDB, capture)
@@ -337,7 +337,7 @@ func newSetup(t *testing.T, networkType string, cfg config) *testSetup {
 			t.Fatalf("NewSynchronizaer: %v", err)
 		}
 		submitter, err = nfab.NewSubmitter(t.Context(), cfg.Orderers, signer, 0, log)
-	case "chaguar":
+	case fabrictest.Chaguar:
 		builder = echag.NewEndorsementBuilder(signer)
 		invocations = echag.NewInvocationBuilder(signer)
 		fxPeer, err = nchag.NewPeer(cfg.Peer, cfg.Channel)
@@ -389,7 +389,7 @@ func newSetup(t *testing.T, networkType string, cfg config) *testSetup {
 		namespace:         cfg.Namespace,
 		localDB:           localDB,
 		monotonicVersions: monotonicVersions,
-		networkType:       networkType,
+		platform:          platform,
 		invocations:       invocations,
 		builders:          []endorsement.Builder{builder},
 		submitter:         submitter,

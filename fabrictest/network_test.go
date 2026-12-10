@@ -20,7 +20,7 @@ import (
 )
 
 func TestCutBlock_AdvancesHeightAndProducesEmptyBlock(t *testing.T) {
-	n, err := Start(t.Context(), "chaguar", Config{})
+	n, err := Start(t.Context(), Chaguar, Config{})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -53,7 +53,7 @@ func TestCutBlock_AdvancesHeightAndProducesEmptyBlock(t *testing.T) {
 // at the network concurrently (run with -race) to verify CutBlock doesn't race
 // with testOrderer.batchingLoop over block numbering or world-state writes.
 func TestCutBlock_ConcurrentWithBroadcast(t *testing.T) {
-	n, err := Start(t.Context(), "chaguar", Config{})
+	n, err := Start(t.Context(), Chaguar, Config{})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -128,4 +128,12 @@ func TestCutBlock_ConcurrentWithBroadcast(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Errorf("height after concurrent traffic: got %d, want %d", got, wantHeight)
+}
+
+// TestStart_RejectsUnsetPlatform checks that the zero Platform is refused, so a
+// Platform left unset fails at Start rather than silently picking a backend.
+func TestStart_RejectsUnsetPlatform(t *testing.T) {
+	if _, err := Start(t.Context(), 0, Config{}); err == nil {
+		t.Fatal("Start with the zero Platform: want an error, got nil")
+	}
 }

@@ -21,9 +21,9 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// networkTypes are the two backends fabrictest emulates; block numbering must be
+// platforms are the two backends fabrictest emulates; block numbering must be
 // identical across both.
-var networkTypes = []string{"fabric", "chaguar"}
+var platforms = []Platform{Fabric, Chaguar}
 
 // seekEnvelope builds the DELIVER_SEEK_INFO envelope that Deliver expects.
 func seekEnvelope(t *testing.T, start *orderer.SeekPosition) *common.Envelope {
@@ -89,9 +89,9 @@ func seekSpecified(num uint64) *orderer.SeekPosition {
 // config block, and that the first application block is 1 — matching Fabric, where
 // block 0 is genesis, and Chaguar, whose mock orderer emits a CONFIG block at 0.
 func TestGenesisBlock_DeliveredFromZero(t *testing.T) {
-	for _, networkType := range networkTypes {
-		t.Run(networkType, func(t *testing.T) {
-			n, err := Start(t.Context(), networkType, Config{})
+	for _, platform := range platforms {
+		t.Run(platform.String(), func(t *testing.T) {
+			n, err := Start(t.Context(), platform, Config{})
 			if err != nil {
 				t.Fatalf("Start: %v", err)
 			}
@@ -124,9 +124,9 @@ func TestGenesisBlock_DeliveredFromZero(t *testing.T) {
 // TestGenesisBlock_NotReportedAsTransaction checks that genesis is exposed as a
 // configuration transaction, separately from application transactions and world-state writes.
 func TestGenesisBlock_NotReportedAsTransaction(t *testing.T) {
-	for _, networkType := range networkTypes {
-		t.Run(networkType, func(t *testing.T) {
-			n, err := Start(t.Context(), networkType, Config{})
+	for _, platform := range platforms {
+		t.Run(platform.String(), func(t *testing.T) {
+			n, err := Start(t.Context(), platform, Config{})
 			if err != nil {
 				t.Fatalf("Start: %v", err)
 			}
@@ -178,7 +178,7 @@ func TestGenesisBlock_NotReportedAsTransaction(t *testing.T) {
 // TestDeliver_SeekNewestStartsAtTip guards the tip calculation. Deriving it from
 // len(existing) skips past the newest block once genesis occupies position 0.
 func TestDeliver_SeekNewestStartsAtTip(t *testing.T) {
-	n, err := Start(t.Context(), "chaguar", Config{})
+	n, err := Start(t.Context(), Chaguar, Config{})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}

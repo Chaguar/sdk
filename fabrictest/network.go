@@ -9,7 +9,6 @@ package fabrictest
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"strconv"
@@ -57,21 +56,21 @@ type Network struct {
 }
 
 // Start creates grpc servers for the peer and orderer on localhost, on the ports
-// in cfg (random by default). The servers are stopped when ctx is cancelled.
-func Start(ctx context.Context, networkType string, cfg Config) (*Network, error) {
+// in cfg (random by default), emulating the given platform. The servers are stopped when ctx is cancelled.
+func Start(ctx context.Context, platform Platform, cfg Config) (*Network, error) {
 	logger := sdk.NewStdLogger("fabrictest")
 
 	// some specifics for either fabric or chaguar
 	var parser blocks.BlockParser
 	var newValidator func(blocks.RecordGetter, sdk.Logger) *blocks.MVCCValidator
 
-	switch networkType {
-	case "fabric":
+	switch platform {
+	case Fabric:
 		parser, newValidator = fabric.NewBlockParser(logger), fabric.NewMVCCValidator
-	case "chaguar":
+	case Chaguar:
 		parser, newValidator = chaguar.NewBlockParser(logger), chaguar.NewMVCCValidator
 	default:
-		return nil, errors.New("networkType must be fabric or chaguar")
+		return nil, fmt.Errorf("fabrictest: unsupported platform %v; use fabrictest.Fabric or fabrictest.Chaguar", platform)
 	}
 
 	db, err := state.NewRevertibleDB("mychannel", cmp.Or(cfg.DB, ":memory:"))
