@@ -1,22 +1,26 @@
+# Dev tools are pinned in a separate module (tools/go.mod) so that they do not
+# end up in the module graph of SDK consumers.
+GOTOOL := go tool -modfile=$(CURDIR)/tools/go.mod
+
 .PHONY: checks
 checks:
 	@test -z $(shell gofmt -l -s $(shell go list -f '{{.Dir}}' ./...) | tee /dev/stderr) || (echo "Fix formatting issues"; exit 1)
 	@go vet -all $(shell go list -f '{{.Dir}}' ./...)
-	find . -type d -name testdata -prune -o -name '*.go' -print | xargs go tool addlicense -check || (echo "Missing license headers"; exit 1)
-	go tool golangci-lint run ./...
+	find . -type d -name testdata -prune -o -name '*.go' -print | xargs $(GOTOOL) addlicense -check || (echo "Missing license headers"; exit 1)
+	$(GOTOOL) golangci-lint run ./...
 
 .PHONY: vulncheck
 vulncheck:
-	go tool govulncheck ./...
+	$(GOTOOL) govulncheck ./...
 
 # proto regenerates the Go code for api/*/*.proto. It needs protoc on the PATH;
-# protoc-gen-go is pinned as a go tool in go.mod.
+# protoc-gen-go is pinned as a go tool in tools/go.mod.
 .PHONY: proto
 proto:
 	@echo "Generating protobufs..."
 	@protoc \
 		-I="$(CURDIR)" \
-		--plugin=protoc-gen-go="$(shell go tool -n protoc-gen-go)" \
+		--plugin=protoc-gen-go="$(shell $(GOTOOL) -n protoc-gen-go)" \
 		--go_out=paths=source_relative:. \
 		$(CURDIR)/api/*/*.proto
 
