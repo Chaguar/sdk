@@ -1,0 +1,18 @@
+# `make init-x` runs `cryptogen extend` with this file on the crypto material
+# extracted from the committer test node. It adds one user with an ML-DSA-65 key
+# to peer-org-0, issued by that org's existing (ECDSA) CA. The genesis block
+# therefore already trusts it, and the user satisfies the 'basic' namespace
+# policy OR('peer-org-0.member', ...) without any change to the committer setup.
+#
+# The CA CommonName must match the test node's CA subject, or cryptogen refuses
+# to extend the org.
+PeerOrgs:
+  - Name: peer-org-0
+    Domain: peer-org-0.com
+    EnableNodeOUs: false
+    CA:
+      CommonName: peer-org-0-CA
+    Users:
+      Specs:
+        - Name: mldsa
+          PublicKeyAlgorithm: mldsa65

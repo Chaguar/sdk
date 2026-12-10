@@ -32,21 +32,24 @@ unit-tests:
 # (peer-org-0 / orderer-org-0), genesis/config block and per-service configs,
 # all wired together with mTLS. We use those embedded configs as-is and only
 # override a few keys via environment variables.
-COMMITTER_IMAGE ?= docker.io/lfdtchaguar/committer-test-node:1.0.8
-# fxconfig (namespace administration) ships in the fabric-x tools image.
-TOOLS_IMAGE ?= docker.io/hyperledger/fabric-x-tools:1.0.3
+COMMITTER_IMAGE ?= docker.io/lfdtchaguar/committer-test-node:1.0.9
+# fxconfig (namespace administration) and cryptogen ship in the Chaguar tools image.
+TOOLS_IMAGE ?= ghcr.io/chaguar/chaguar-tools:1.0.5
 
 # init-x extracts the crypto material embedded in the committer image so the
 # integration test and fxconfig can use the same identities the committer trusts.
 # The crypto is extracted with the image's restrictive modes (0750 dirs, 0600
 # files); on Linux that blocks the fxconfig tools container (a different uid)
 # from reading it over the bind mount, so we make this test material readable.
+# It then adds an ML-DSA user to peer-org-0 (see testdata/cryptogen-mldsa.yaml).
 .PHONY: init-x
 init-x:
 	@rm -rf testdata/crypto && mkdir -p testdata/crypto
 	@cid=$$(docker create $(COMMITTER_IMAGE)); \
 		docker cp $$cid:/root/artifacts/. testdata/crypto; \
 		docker rm $$cid >/dev/null
+	@docker run --rm -u "$$(id -u):$$(id -g)" -v "$(PWD)/testdata:/testdata" $(TOOLS_IMAGE) \
+		cryptogen extend --input=/testdata/crypto --config=/testdata/cryptogen-mldsa.yaml
 	@chmod -R a+rX testdata/crypto
 
 # clean-x removes the crypto. Recreate with init-x.
