@@ -76,6 +76,8 @@ func TestFabricXCommitter(t *testing.T) {
 	s := newTestCommitterSetup(t)
 	runAll(t, s)
 	t.Run("QueryServiceStore", func(t *testing.T) { testQueryServiceStore(t, s) })
+	t.Run("MLDSA", func(t *testing.T) { testMLDSA(t, s) })
+	t.Run("CertificateHash", func(t *testing.T) { testCertificateHash(t, s) })
 }
 
 // TestFabricTestTwoTransactions verifies that two transactions land in the same block
@@ -151,9 +153,10 @@ type testSetup struct {
 	builders              []endorsement.Builder
 	submitter             *network.Submitter
 	capture               *captureHandler
-	peer                  *nfabx.Peer      // non-nil only for fabric-x
-	supportsNotifications bool             // true only for the real Fabric-X committer
-	queryService          network.PeerConf // set only for the real Fabric-X committer
+	peer                  *nfabx.Peer        // non-nil only for fabric-x
+	supportsNotifications bool               // true only for the real Fabric-X committer
+	queryService          network.PeerConf   // set only for the real Fabric-X committer
+	unsignedSubmitter     *network.Submitter // set only for the real Fabric-X committer
 }
 
 type config struct {
@@ -303,6 +306,14 @@ func newTestCommitterSetup(t *testing.T) *testSetup {
 	s.supportsNotifications = true
 	s.queryService = cfg.Peer
 	s.queryService.Address = "localhost:7001"
+
+	// An unsigned submitter accepts transactions from any creator, so the
+	// signer tests can submit what other identities built and endorsed.
+	s.unsignedSubmitter, err = nfabx.NewSubmitter(t.Context(), cfg.Orderers, nil, 0, sdk.NewTestLogger(t, "fabric-x-unsigned"))
+	if err != nil {
+		t.Fatalf("NewSubmitter (unsigned): %v", err)
+	}
+	t.Cleanup(func() { s.unsignedSubmitter.Close() }) //nolint:errcheck,gosec // Best-effort test cleanup.
 	return s
 }
 
@@ -478,6 +489,21 @@ func (s *testSetup) waitForKeyValue(t *testing.T, key, value string) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatalf("timed out waiting for key %q = %q", key, value)
+}
+
+// waitForTx polls until txID is in a captured block and returns it. Blocks
+// reach localDB before capture, so localDB has processed that block too.
+func (s *testSetup) waitForTx(t *testing.T, txID string) blocks.Transaction {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if tx := s.capture.findTx(txID); tx != nil {
+			return *tx
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for tx %s", txID)
+	return blocks.Transaction{}
 }
 
 // waitForBlock polls until the local DB has processed at least minBlock.
