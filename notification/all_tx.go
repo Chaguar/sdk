@@ -12,8 +12,8 @@ import (
 	"fmt"
 
 	"github.com/Chaguar/common/api/applicationpb"
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks"
 )
 
 // CommittedTxEvent is a single transaction event received from StreamAllTransactions.

@@ -12,8 +12,8 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/state/sqlite"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/state/sqlite"
 )
 
 // NewReadDB returns a readonly VersionedDB backed by SQLite.

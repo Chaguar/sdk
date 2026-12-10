@@ -16,11 +16,11 @@ import (
 	"sync"
 	"sync/atomic"
 
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/state"
 	pebbledb "github.com/cockroachdb/pebble/v2"
 	"github.com/cockroachdb/pebble/v2/bloom"
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/state"
 )
 
 // KVS is a persistent, MVCC key-value store that implements the

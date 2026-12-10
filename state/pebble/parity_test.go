@@ -11,9 +11,9 @@ import (
 	"fmt"
 	"testing"
 
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/state"
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/state"
 )
 
 // kvsBackend names a KVS implementation and describes how to open one. The

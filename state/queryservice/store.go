@@ -11,8 +11,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/state"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/state"
 )
 
 // Store reads world state from the query service. It keeps no state of its

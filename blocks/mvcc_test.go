@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"testing"
 
-	sdk "github.com/hyperledger/fabric-x-sdk"
+	sdk "github.com/Chaguar/sdk"
 )
 
 // mockDB is a simple in-memory RecordGetter for tests.

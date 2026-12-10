@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/Chaguar/common/api/committerpb"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
+	"github.com/Chaguar/sdk/blocks"
 )
 
 // TestCodesByStatus_RoundTrips pins CodesByStatus's contract: every code it returns must

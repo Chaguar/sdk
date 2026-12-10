@@ -10,8 +10,8 @@ import (
 	"fmt"
 
 	"github.com/Chaguar/common/api/applicationpb"
-	"github.com/hyperledger/fabric-x-sdk/api/metadatapb"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
+	"github.com/Chaguar/sdk/api/metadatapb"
+	"github.com/Chaguar/sdk/blocks"
 	"google.golang.org/protobuf/proto"
 )
 

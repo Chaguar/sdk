@@ -12,11 +12,11 @@ import (
 	"slices"
 
 	"github.com/Chaguar/common/api/applicationpb"
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/blocks/fabricx"
+	"github.com/Chaguar/sdk/endorsement"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/blocks/fabricx"
-	"github.com/hyperledger/fabric-x-sdk/endorsement"
 	"google.golang.org/protobuf/proto"
 )
 

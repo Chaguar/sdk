@@ -20,16 +20,16 @@ This preview version can be used for testing and prototypes. It does not provide
 ## Getting started
 
 ```sh
-go get github.com/hyperledger/fabric-x-sdk
+go get github.com/Chaguar/sdk
 ```
 
 Then import whichever packages you need:
 
 ```go
 import (
-    "github.com/hyperledger/fabric-x-sdk/network"
-    "github.com/hyperledger/fabric-x-sdk/blocks"
-    "github.com/hyperledger/fabric-x-sdk/identity"
+    "github.com/Chaguar/sdk/network"
+    "github.com/Chaguar/sdk/blocks"
+    "github.com/Chaguar/sdk/identity"
 )
 ```
 

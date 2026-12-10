@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/Chaguar/common/api/applicationpb"
-	"github.com/hyperledger/fabric-x-sdk/api/metadatapb"
+	"github.com/Chaguar/sdk/api/metadatapb"
 	"google.golang.org/protobuf/proto"
 )
 

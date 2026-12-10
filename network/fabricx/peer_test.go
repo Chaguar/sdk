@@ -12,8 +12,8 @@ import (
 
 	"github.com/Chaguar/common/api/committerpb"
 	"github.com/Chaguar/common/protoutil"
+	"github.com/Chaguar/sdk/blocks"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
 )
 
 func TestConvertBlockEvent_FieldMapping(t *testing.T) {

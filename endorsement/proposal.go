@@ -16,8 +16,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/Chaguar/sdk/blocks"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
 )
 
 // Builder creates the signed ProposalResponse.

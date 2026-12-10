@@ -8,7 +8,7 @@ package fabricx
 
 import (
 	"github.com/Chaguar/common/api/committerpb"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
+	"github.com/Chaguar/sdk/blocks"
 )
 
 // StatusFromCommitterStatus maps a Fabric-X sidecar status onto the

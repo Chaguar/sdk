@@ -14,9 +14,9 @@ import (
 	"time"
 
 	"github.com/Chaguar/common/protoutil"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/endorsement"
 	commonpb "github.com/hyperledger/fabric-protos-go-apiv2/common"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/endorsement"
 )
 
 func newInvocation(t *testing.T) endorsement.Invocation {

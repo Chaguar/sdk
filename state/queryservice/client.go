@@ -17,7 +17,7 @@ import (
 
 	"github.com/Chaguar/common/api/committerpb"
 
-	"github.com/hyperledger/fabric-x-sdk/network"
+	"github.com/Chaguar/sdk/network"
 )
 
 // Row is one committed key, with its value and MVCC version.

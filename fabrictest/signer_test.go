@@ -9,8 +9,8 @@ package fabrictest
 import (
 	"testing"
 
+	sdk "github.com/Chaguar/sdk"
 	"github.com/hyperledger/fabric-protos-go-apiv2/msp"
-	sdk "github.com/hyperledger/fabric-x-sdk"
 	"google.golang.org/protobuf/proto"
 )
 

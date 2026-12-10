@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/endorsement"
+	"github.com/Chaguar/sdk/state"
+	"github.com/Chaguar/sdk/state/queryservice"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/endorsement"
-	"github.com/hyperledger/fabric-x-sdk/state"
-	"github.com/hyperledger/fabric-x-sdk/state/queryservice"
 )
 
 // testState runs sequences of transactions and checks, after every

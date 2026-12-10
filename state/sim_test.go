@@ -10,7 +10,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hyperledger/fabric-x-sdk/blocks"
+	"github.com/Chaguar/sdk/blocks"
 )
 
 // mockSnapshot implements Snapshot for testing.

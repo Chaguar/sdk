@@ -17,8 +17,8 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	"github.com/hyperledger/fabric-x-sdk/network"
-	"github.com/hyperledger/fabric-x-sdk/state/queryservice"
+	"github.com/Chaguar/sdk/network"
+	"github.com/Chaguar/sdk/state/queryservice"
 )
 
 // fakeQS serves "k1" in namespace "basic" and records each call's view and

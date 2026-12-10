@@ -9,7 +9,7 @@ package blocks
 import (
 	"fmt"
 
-	sdk "github.com/hyperledger/fabric-x-sdk"
+	sdk "github.com/Chaguar/sdk"
 )
 
 // UncustomizedCode is what codeFor returns for a Status with no entry in

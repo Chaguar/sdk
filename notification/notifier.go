@@ -24,8 +24,8 @@ import (
 	"fmt"
 	"time"
 
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks"
 )
 
 // NewProcessor creates a new notification processor with the given handlers.

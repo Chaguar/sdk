@@ -24,7 +24,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	"github.com/hyperledger/fabric-x-sdk/network/fabric"
+	"github.com/Chaguar/sdk/network/fabric"
 )
 
 func dial(t *testing.T, port int) *grpc.ClientConn {

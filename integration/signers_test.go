@@ -18,12 +18,12 @@ import (
 	"testing"
 
 	"github.com/Chaguar/common/api/msppb"
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/endorsement"
+	efabx "github.com/Chaguar/sdk/endorsement/fabricx"
+	"github.com/Chaguar/sdk/identity"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/endorsement"
-	efabx "github.com/hyperledger/fabric-x-sdk/endorsement/fabricx"
-	"github.com/hyperledger/fabric-x-sdk/identity"
 	"google.golang.org/protobuf/proto"
 )
 

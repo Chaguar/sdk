@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/endorsement"
+	"github.com/Chaguar/sdk/notification"
+	"github.com/Chaguar/sdk/state/queryservice"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/endorsement"
-	"github.com/hyperledger/fabric-x-sdk/notification"
-	"github.com/hyperledger/fabric-x-sdk/state/queryservice"
 )
 
 // testCase is a backend-agnostic test function. The testSetup is shared across

@@ -14,9 +14,9 @@ import (
 	"context"
 	"fmt"
 
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
 )
 
 // VersionedDB is the storage interface required by LocalSubmitter for committing blocks.

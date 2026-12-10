@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
+	sdk "github.com/Chaguar/sdk"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
-	sdk "github.com/hyperledger/fabric-x-sdk"
 )
 
 // TxPackager converts endorsements to an envelope that can be submitted to a Fabric-like ordering service.

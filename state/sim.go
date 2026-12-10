@@ -9,7 +9,7 @@ package state
 import (
 	"errors"
 
-	"github.com/hyperledger/fabric-x-sdk/blocks"
+	"github.com/Chaguar/sdk/blocks"
 )
 
 // SimulationStore implements a very basic set of state interactions on a snapshot of the world state.

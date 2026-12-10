@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	sdk "github.com/hyperledger/fabric-x-sdk"
+	sdk "github.com/Chaguar/sdk"
 )
 
 var (
