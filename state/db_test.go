@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/hyperledger/fabric-x-sdk/blocks"
+	"github.com/Chaguar/sdk/blocks"
 	_ "modernc.org/sqlite"
 )
 

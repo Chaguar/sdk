@@ -4,7 +4,7 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-package fabricx
+package chaguar
 
 import (
 	"bytes"
@@ -17,17 +17,17 @@ import (
 	"github.com/Chaguar/common/api/applicationpb"
 	"github.com/Chaguar/common/api/msppb"
 	"github.com/Chaguar/common/protoutil"
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/network"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/network"
 	"google.golang.org/protobuf/proto"
 )
 
-// NewTxPackager returns a TxPackager that assembles Fabric-X transaction envelopes.
+// NewTxPackager returns a TxPackager that assembles Chaguar transaction envelopes.
 //
 // Signer is only required if the orderer enforces the channel Writers policy on submitted requests
-// (fabric-x-orderer: General.ClientSignatureVerificationRequired). The SDK cannot detect that
+// (Chaguar orderer: General.ClientSignatureVerificationRequired). The SDK cannot detect that
 // setting: an unsigned envelope sent to such an orderer is rejected by the router only after Submit
 // has already returned nil. If set, the signer must be the identity that built the invocation, as the
 // orderer checks the signature against the creator the TxID was derived from.
@@ -35,32 +35,32 @@ import (
 // Either way, the envelope carries the invocation's nonce and creator, because the orderer requires
 // TxID == SHA256(nonce‖creator) on every request. With a nil signer the envelope carries no signature,
 // so nothing proves who submitted it: the creator is then only input to the TxID, and the nonce only
-// makes the TxID unique. An invocation built without a signer (fabricx.NewInvocationBuilder(nil))
+// makes the TxID unique. An invocation built without a signer (chaguar.NewInvocationBuilder(nil))
 // has an empty creator, so the envelope carries no identity at all; it can only be packaged unsigned.
 func NewTxPackager(signer sdk.Signer) TxPackager {
 	return TxPackager{signer: signer}
 }
 
-// TxPackager assembles a Fabric-X transaction envelope from an endorsement, signed by the
+// TxPackager assembles a Chaguar transaction envelope from an endorsement, signed by the
 // submitting client if it has a signer. The zero value packages unsigned envelopes.
 type TxPackager struct {
 	signer sdk.Signer
 }
 
-// PackageTx combines the proposal and endorser responses into a Fabric-X envelope, signed if the
+// PackageTx combines the proposal and endorser responses into a Chaguar envelope, signed if the
 // packager has a signer (General.ClientSignatureVerificationRequired=true on the orderer).
 func (p TxPackager) PackageTx(end sdk.Endorsement) (*common.Envelope, error) {
 	return CreateTx(end.Proposal, p.signer, end.Responses...)
 }
 
-// CreateTx is an adaptation of protoutil.CreateSignedTx, tweaked to work with Fabric-X payloads.
+// CreateTx is an adaptation of protoutil.CreateSignedTx, tweaked to work with Chaguar payloads.
 // It assembles an envelope from proposal and resps, signed by signer if it is not nil.
 // The envelope reuses the proposal's signature header, so its nonce and creator match the TxID
 // the endorsers signed. A non-nil signer must serialize to that creator.
 //
-// The proposal may come from fabricx.InvocationBuilder or be a Fabric SignedProposal
+// The proposal may come from chaguar.InvocationBuilder or be a Fabric SignedProposal
 // that remote endorsers parsed with fabric.Parse; either way the envelope is a
-// Fabric-X MESSAGE transaction.
+// Chaguar MESSAGE transaction.
 func CreateTx(proposal *peer.Proposal, signer sdk.Signer, resps ...*peer.ProposalResponse) (*common.Envelope, error) {
 	if len(resps) == 0 {
 		return nil, errors.New("at least one proposal response is required")
@@ -201,8 +201,8 @@ func CreateTx(proposal *peer.Proposal, signer sdk.Signer, resps ...*peer.Proposa
 	return &common.Envelope{Payload: paylBytes, Signature: sig}, nil
 }
 
-// NewSubmitter is a convenience constructor that wires together a Fabric-X TxPackager
-// and a Submitter for Fabric-X orderers.
+// NewSubmitter is a convenience constructor that wires together a Chaguar TxPackager
+// and a Submitter for Chaguar orderers.
 //
 // The signer may be nil, in which case envelopes are unsigned. Pass one whenever the orderer verifies
 // client signatures (ClientSignatureVerificationRequired), which is a sensible production setting

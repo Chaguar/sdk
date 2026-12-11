@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/notification"
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/notification"
 )
 
 // controlledPeer lets tests drive what peer.Notify returns.

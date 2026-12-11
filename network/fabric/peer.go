@@ -14,12 +14,12 @@ import (
 	"sync"
 
 	"github.com/Chaguar/common/protoutil"
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/blocks/fabric"
+	"github.com/Chaguar/sdk/network"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	peerpb "github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/blocks/fabric"
-	"github.com/hyperledger/fabric-x-sdk/network"
 	"google.golang.org/protobuf/proto"
 )
 

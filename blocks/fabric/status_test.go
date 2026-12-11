@@ -9,8 +9,8 @@ package fabric
 import (
 	"testing"
 
+	"github.com/Chaguar/sdk/blocks"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
 )
 
 // TestCodesByStatus_RoundTrips pins CodesByStatus's contract: every code it returns must

@@ -15,12 +15,13 @@ import (
 	"testing"
 	"time"
 
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/endorsement"
+	"github.com/Chaguar/sdk/fabrictest"
+	"github.com/Chaguar/sdk/state"
+	"github.com/Chaguar/sdk/state/queryservice"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/endorsement"
-	"github.com/hyperledger/fabric-x-sdk/state"
-	"github.com/hyperledger/fabric-x-sdk/state/queryservice"
 )
 
 // testState runs sequences of transactions and checks, after every
@@ -29,11 +30,11 @@ import (
 // state; the local backends are fed the committed blocks. Simulating on every
 // backend also checks the values and read versions an endorser would see.
 //
-// The expectations hold on the real Fabric-X committer, so on fabrictest the
+// The expectations hold on the real Chaguar committer, so on fabrictest the
 // same cases check that the fake behaves like it.
 func testState(t *testing.T, s *testSetup) {
-	if s.networkType != "fabric-x" {
-		t.Skip("state cases encode Fabric-X versions and deletes")
+	if s.platform != fabrictest.Chaguar {
+		t.Skip("state cases encode Chaguar versions and deletes")
 	}
 
 	var backends []kvsBackend
@@ -57,7 +58,7 @@ func testState(t *testing.T, s *testSetup) {
 // to a case. A step's want lists only the keys it changes; every other key the
 // case uses keeps its previous expected state, or stays absent.
 //
-// On Fabric-X a new key starts at version 0 and every write, including a
+// On Chaguar a new key starts at version 0 and every write, including a
 // delete, bumps it. A delete writes a NULL value and keeps the row, so a deleted
 // key is still read with its version.
 var stateCases = []stateCase{

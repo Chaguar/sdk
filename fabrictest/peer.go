@@ -15,11 +15,11 @@ import (
 	"github.com/Chaguar/common/api/applicationpb"
 	"github.com/Chaguar/common/api/committerpb"
 	"github.com/Chaguar/common/protoutil"
+	"github.com/Chaguar/sdk/endorsement"
+	"github.com/Chaguar/sdk/endorsement/fabric"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric-protos-go-apiv2/orderer"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	"github.com/hyperledger/fabric-x-sdk/endorsement"
-	"github.com/hyperledger/fabric-x-sdk/endorsement/fabric"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
@@ -31,7 +31,7 @@ func newTestPeer(ledger *ledger) *testPeer {
 	}
 }
 
-// testPeer serves Deliver, qscc GetChainInfo and parts of the Fabric-X sidecar.
+// testPeer serves Deliver, qscc GetChainInfo and parts of the Chaguar sidecar.
 // Anything else returns codes.Unimplemented.
 type testPeer struct {
 	peer.UnimplementedDeliverServer
@@ -158,21 +158,21 @@ func (p *testPeer) ProcessProposal(ctx context.Context, prop *peer.SignedProposa
 	})
 }
 
-// Fabric-X
+// Chaguar
 
-// GetBlockchainInfo implements the Fabric-X SidecarService for getting blockchain height
+// GetBlockchainInfo implements the Chaguar SidecarService for getting blockchain height
 func (p *testPeer) GetBlockchainInfo(ctx context.Context, _ *emptypb.Empty) (*common.BlockchainInfo, error) {
 	return p.ledger.chainInfo(), nil
 }
 
-// StreamBlocks implements the Fabric-X SidecarService's block feed: it streams a
+// StreamBlocks implements the Chaguar SidecarService's block feed: it streams a
 // BlockEvent for every block committed after subscription, honoring
 // StreamBlocksRequest's namespace (OR match) and status filters as well as the
 // include_* flags. Like the real committer's sidecar, this is a real-time feed
 // with no historical replay, and every block is sent, even when none of its
 // transactions match the filters (the BlockEvent then has no events).
 //
-// Transactions are decoded as Fabric-X applicationpb.Tx; blocks from a "fabric"
+// Transactions are decoded as Chaguar applicationpb.Tx; blocks from a "fabric"
 // (classic) fabrictest network use a different channel header type and are
 // naturally skipped rather than misinterpreted.
 func (p *testPeer) StreamBlocks(req *committerpb.StreamBlocksRequest, stream committerpb.SidecarService_StreamBlocksServer) error {
@@ -210,7 +210,7 @@ func buildBlockEvent(block *common.Block, req *committerpb.StreamBlocksRequest) 
 			continue
 		}
 		if chdr.Type != int32(common.HeaderType_MESSAGE) {
-			continue // config transaction, or a non-Fabric-X (classic fabric) transaction
+			continue // config transaction, or a non-Chaguar (classic fabric) transaction
 		}
 		ptx := &applicationpb.Tx{}
 		if err := proto.Unmarshal(pl.Data, ptx); err != nil {

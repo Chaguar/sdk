@@ -1,22 +1,26 @@
+# Dev tools are pinned in a separate module (tools/go.mod) so that they do not
+# end up in the module graph of SDK consumers.
+GOTOOL := go tool -modfile=$(CURDIR)/tools/go.mod
+
 .PHONY: checks
 checks:
 	@test -z $(shell gofmt -l -s $(shell go list -f '{{.Dir}}' ./...) | tee /dev/stderr) || (echo "Fix formatting issues"; exit 1)
 	@go vet -all $(shell go list -f '{{.Dir}}' ./...)
-	find . -type d -name testdata -prune -o -name '*.go' -print | xargs go tool addlicense -check || (echo "Missing license headers"; exit 1)
-	go tool golangci-lint run ./...
+	find . -type d -name testdata -prune -o -name '*.go' -print | xargs $(GOTOOL) addlicense -check || (echo "Missing license headers"; exit 1)
+	$(GOTOOL) golangci-lint run ./...
 
 .PHONY: vulncheck
 vulncheck:
-	go tool govulncheck ./...
+	$(GOTOOL) govulncheck ./...
 
 # proto regenerates the Go code for api/*/*.proto. It needs protoc on the PATH;
-# protoc-gen-go is pinned as a go tool in go.mod.
+# protoc-gen-go is pinned as a go tool in tools/go.mod.
 .PHONY: proto
 proto:
 	@echo "Generating protobufs..."
 	@protoc \
 		-I="$(CURDIR)" \
-		--plugin=protoc-gen-go="$(shell go tool -n protoc-gen-go)" \
+		--plugin=protoc-gen-go="$(shell $(GOTOOL) -n protoc-gen-go)" \
 		--go_out=paths=source_relative:. \
 		$(CURDIR)/api/*/*.proto
 
@@ -28,42 +32,45 @@ unit-tests:
 # (peer-org-0 / orderer-org-0), genesis/config block and per-service configs,
 # all wired together with mTLS. We use those embedded configs as-is and only
 # override a few keys via environment variables.
-COMMITTER_IMAGE ?= docker.io/lfdtchaguar/committer-test-node:1.0.8
-# fxconfig (namespace administration) ships in the fabric-x tools image.
-TOOLS_IMAGE ?= docker.io/hyperledger/fabric-x-tools:1.0.3
+COMMITTER_IMAGE ?= docker.io/lfdtchaguar/committer-test-node:1.0.9
+# fxconfig (namespace administration) and cryptogen ship in the Chaguar tools image.
+TOOLS_IMAGE ?= ghcr.io/chaguar/chaguar-tools:1.0.5
 
-# init-x extracts the crypto material embedded in the committer image so the
+# init-chaguar extracts the crypto material embedded in the committer image so the
 # integration test and fxconfig can use the same identities the committer trusts.
 # The crypto is extracted with the image's restrictive modes (0750 dirs, 0600
 # files); on Linux that blocks the fxconfig tools container (a different uid)
 # from reading it over the bind mount, so we make this test material readable.
-.PHONY: init-x
-init-x:
+# It then adds an ML-DSA user to peer-org-0 (see testdata/cryptogen-mldsa.yaml).
+.PHONY: init-chaguar
+init-chaguar:
 	@rm -rf testdata/crypto && mkdir -p testdata/crypto
 	@cid=$$(docker create $(COMMITTER_IMAGE)); \
 		docker cp $$cid:/root/artifacts/. testdata/crypto; \
 		docker rm $$cid >/dev/null
+	@docker run --rm -u "$$(id -u):$$(id -g)" -v "$(PWD)/testdata:/testdata" $(TOOLS_IMAGE) \
+		cryptogen extend --input=/testdata/crypto --config=/testdata/cryptogen-mldsa.yaml
 	@chmod -R a+rX testdata/crypto
 
-# clean-x removes the crypto. Recreate with init-x.
-.PHONY: clean-x
-clean-x:
+# clean-chaguar removes the crypto. Recreate with init-chaguar.
+.PHONY: clean-chaguar
+clean-chaguar:
 	@rm -rf testdata/crypto
 
-# start-x runs the whole committer pipeline (embedded DB, mock orderer and the
+# start-chaguar runs the whole committer pipeline (embedded DB, mock orderer and the
 # five committer microservices) in a single container.
-.PHONY: start-x
-start-x:
-	@docker run -d --rm --name fabric-x-committer-test-node \
+.PHONY: start-chaguar
+start-chaguar:
+	@docker run -d --rm --name chaguar-committer-test-node \
 		--add-host coordinator:127.0.0.1 --add-host verifier:127.0.0.1 \
 		--add-host vc:127.0.0.1 --add-host db:127.0.0.1 \
 		-e SC_ORDERER_BLOCK_SIZE=1 \
 		-p 4001:4001 -p 7001:7001 -p 7050:7050 \
 		$(COMMITTER_IMAGE) run db orderer committer
 	@echo "Waiting for the committer to become healthy..."
-	@while ! docker exec fabric-x-committer-test-node /root/bin/healthcheck >/dev/null 2>&1; do sleep 1; done
+	@while ! docker exec chaguar-committer-test-node /root/bin/healthcheck >/dev/null 2>&1; do sleep 1; done
 	@echo "Creating namespace 'basic'..."
-	@docker run --rm --network container:fabric-x-committer-test-node \
+	@docker run --rm --network container:chaguar-committer-test-node \
 		-v "$(PWD)/testdata/crypto:/crypto:ro" \
 		-v "$(PWD)/testdata/fxconfig.yaml:/config/fxconfig.yaml:ro" \
 		$(TOOLS_IMAGE) \
@@ -74,13 +81,13 @@ start-x:
 				fxconfig tx endorse /tmp/tx.org0.json --output /tmp/tx.org01.json --config=/config/fxconfig.yaml && \
 			fxconfig tx submit /tmp/tx.org01.json --wait --config=/config/fxconfig.yaml )"
 
-.PHONY: test-x
-test-x:
-	@go test -timeout 30s -run ^TestFabricXCommitter$$ -count=1 ./integration
+.PHONY: test-chaguar
+test-chaguar:
+	@go test -timeout 30s -run ^TestChaguarCommitter$$ -count=1 ./integration
 
-.PHONY: stop-x
-stop-x:
-	@docker rm -f fabric-x-committer-test-node
+.PHONY: stop-chaguar
+stop-chaguar:
+	@docker rm -f chaguar-committer-test-node
 
 .PHONY: start-fablo
 start-fablo:

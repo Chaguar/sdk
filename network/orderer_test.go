@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
+	sdk "github.com/Chaguar/sdk"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	ordererpb "github.com/hyperledger/fabric-protos-go-apiv2/orderer"
-	sdk "github.com/hyperledger/fabric-x-sdk"
 	"google.golang.org/grpc"
 )
 

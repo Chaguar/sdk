@@ -6,9 +6,9 @@ SPDX-License-Identifier: Apache-2.0
 
 // package endorsement can read a Fabric-style SignedProposal (the request made to a
 // peer to execute chaincode). It can also create a signed response, with a transaction
-// or read/write set style that can be either Fabric- or Fabric-X format.
+// or read/write set style that can be either Fabric or Chaguar format.
 //
-// Fabric-X does not support "traditional" chaincode, but this package makes it possible to
+// Chaguar does not support "traditional" chaincode, but this package makes it possible to
 // create signed endorsements of read/write sets following the new programming model.
 package endorsement
 
@@ -16,8 +16,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/Chaguar/sdk/blocks"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
 )
 
 // Builder creates the signed ProposalResponse.
@@ -39,9 +39,9 @@ type Invocation struct {
 	Args    [][]byte
 	// Namespace is the chaincode/namespace name, read on both protocols.
 	Namespace string
-	// ChaincodeVersion is Fabric's chaincode-version convention. Unread on Fabric-X.
+	// ChaincodeVersion is Fabric's chaincode-version convention. Unread on Chaguar.
 	ChaincodeVersion string
-	// NsVersion is Fabric-X's MVCC namespace-version counter. Unread on Fabric.
+	// NsVersion is Chaguar's MVCC namespace-version counter. Unread on Fabric.
 	NsVersion uint64
 	Channel   string
 	Proposal  *peer.Proposal

@@ -12,9 +12,9 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/state"
-	"github.com/hyperledger/fabric-x-sdk/state/queryservice"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/state"
+	"github.com/Chaguar/sdk/state/queryservice"
 )
 
 // fakeClient serves rows from a map and records reads and views.

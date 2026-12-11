@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/Chaguar/common/protoutil"
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/network"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/network"
 )
 
 // NewTxPackager returns a TxPackager that assembles classic Fabric transaction envelopes.

@@ -4,7 +4,7 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-// package blocks has the tools to parse Fabric or Fabric-X blocks.
+// package blocks has the tools to parse Fabric or Chaguar blocks.
 // It also includes a simple Processor that can execute pluggable
 // handlers.
 package blocks
@@ -30,7 +30,7 @@ type KVWrite struct {
 
 // Version identifies the state of a key at the time it was read. The fields used
 // for MVCC conflict detection depend on the ledger type: Fabric uses (BlockNum, TxNum)
-// while Fabric-X uses only BlockNum (which maps to the per-key monotonic version).
+// while Chaguar uses only BlockNum (which maps to the per-key monotonic version).
 type Version struct {
 	BlockNum uint64
 	TxNum    uint64
@@ -41,8 +41,8 @@ type WriteRecord struct {
 	Namespace string
 	Key       string
 	BlockNum  uint64 // block height; used for time-travel queries and Fabric MVCC
-	TxNum     uint64 // tx index within block; used for Fabric MVCC (0 for Fabric-X)
-	Version   uint64 // monotonically increasing per (namespace, key); used for Fabric-X MVCC
+	TxNum     uint64 // tx index within block; used for Fabric MVCC (0 for Chaguar)
+	Version   uint64 // monotonically increasing per (namespace, key); used for Chaguar MVCC
 	Value     []byte
 	IsDelete  bool
 	TxID      string
@@ -54,7 +54,7 @@ type NsReadWriteSet struct {
 	RWS       ReadWriteSet
 }
 
-// Block is the parsed representation of a Fabric or Fabric-X block.
+// Block is the parsed representation of a Fabric or Chaguar block.
 type Block struct {
 	Number     uint64
 	Hash       []byte

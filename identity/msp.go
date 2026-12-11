@@ -98,7 +98,7 @@ func (s Signer) Sign(msg []byte) ([]byte, error) {
 }
 
 // WithCertificateHash returns a copy using the lowercase hex SHA-256 of the
-// sign certificate's DER encoding as its certificate ID, for Fabric-X consumers
+// sign certificate's DER encoding as its certificate ID, for Chaguar consumers
 // supporting cached identities. It does not hash the PEM text or normalize the
 // certificate. The original signer and signature generation are unchanged.
 //
@@ -121,7 +121,7 @@ func (s Signer) WithCertificateHash() (Signer, error) {
 }
 
 // WithCertificateID returns a copy that serializes a registered certificate ID
-// instead of the full certificate, for Fabric-X consumers supporting cached
+// instead of the full certificate, for Chaguar consumers supporting cached
 // identities. The original signer and signature generation are unchanged.
 //
 // certificateID must be the identity identifier assigned by the channel MSP to

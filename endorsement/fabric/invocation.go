@@ -13,15 +13,15 @@ import (
 	"time"
 
 	"github.com/Chaguar/common/protoutil"
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/endorsement"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/endorsement"
 )
 
 var _ endorsement.InvocationBuilder = InvocationBuilder{}
 
-// nonceSize matches the Fabric-X builder, so transaction ids are computed
+// nonceSize matches the Chaguar builder, so transaction ids are computed
 // over the same input width on both paths.
 const nonceSize = 24
 
@@ -40,7 +40,7 @@ type InvocationBuilder struct {
 // NewInvocation creates an Invocation from channel, namespace, chaincode
 // version and args. chaincodeVersion must match the namespace's approved
 // chaincode version, or the peer rejects the resulting proposal as
-// INVALID_CHAINCODE. nsVersion is a Fabric-X concept (the MVCC namespace
+// INVALID_CHAINCODE. nsVersion is a Chaguar concept (the MVCC namespace
 // counter) and is ignored here; it's accepted so both protocols' builders
 // satisfy the same endorsement.InvocationBuilder interface.
 func (b InvocationBuilder) NewInvocation(channel, namespace, chaincodeVersion string, _ uint64, args [][]byte) (endorsement.Invocation, error) {
@@ -121,9 +121,9 @@ func (b InvocationBuilder) NewInvocation(channel, namespace, chaincodeVersion st
 // where proposal authenticity is guaranteed by other means (e.g., mtls,
 // network-level access controls, or when used for testing purposes only).
 //
-// Fabric-X doesn't prescribe a standard format for endorsement, but could use the
-// shape that is parsed here; the fabricx.Packager ensures the format is accepted
-// by Fabric-X committers.
+// Chaguar doesn't prescribe a standard format for endorsement, but could use the
+// shape that is parsed here; the chaguar.Packager ensures the format is accepted
+// by Chaguar committers.
 func Parse(signedProp *peer.SignedProposal, expectedTime time.Time) (endorsement.Invocation, error) {
 	prop, err := protoutil.UnmarshalProposal(signedProp.ProposalBytes)
 	if err != nil {

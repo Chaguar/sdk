@@ -9,7 +9,6 @@ package fabrictest
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"strconv"
@@ -17,15 +16,15 @@ import (
 	"time"
 
 	"github.com/Chaguar/common/api/committerpb"
+	sdk "github.com/Chaguar/sdk"
 	"github.com/hyperledger/fabric-protos-go-apiv2/orderer"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	sdk "github.com/hyperledger/fabric-x-sdk"
 	"google.golang.org/grpc"
 
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/blocks/fabric"
-	"github.com/hyperledger/fabric-x-sdk/blocks/fabricx"
-	"github.com/hyperledger/fabric-x-sdk/state"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/blocks/chaguar"
+	"github.com/Chaguar/sdk/blocks/fabric"
+	"github.com/Chaguar/sdk/state"
 )
 
 // Config configures the network that Start runs: block cutting, ports and the world state db.
@@ -57,21 +56,21 @@ type Network struct {
 }
 
 // Start creates grpc servers for the peer and orderer on localhost, on the ports
-// in cfg (random by default). The servers are stopped when ctx is cancelled.
-func Start(ctx context.Context, networkType string, cfg Config) (*Network, error) {
+// in cfg (random by default), emulating the given platform. The servers are stopped when ctx is cancelled.
+func Start(ctx context.Context, platform Platform, cfg Config) (*Network, error) {
 	logger := sdk.NewStdLogger("fabrictest")
 
-	// some specifics for either fabric or fabric-x
+	// some specifics for either fabric or chaguar
 	var parser blocks.BlockParser
 	var newValidator func(blocks.RecordGetter, sdk.Logger) *blocks.MVCCValidator
 
-	switch networkType {
-	case "fabric":
+	switch platform {
+	case Fabric:
 		parser, newValidator = fabric.NewBlockParser(logger), fabric.NewMVCCValidator
-	case "fabric-x":
-		parser, newValidator = fabricx.NewBlockParser(logger), fabricx.NewMVCCValidator
+	case Chaguar:
+		parser, newValidator = chaguar.NewBlockParser(logger), chaguar.NewMVCCValidator
 	default:
-		return nil, errors.New("networkType must be fabric or fabric-x")
+		return nil, fmt.Errorf("fabrictest: unsupported platform %v; use fabrictest.Fabric or fabrictest.Chaguar", platform)
 	}
 
 	db, err := state.NewRevertibleDB("mychannel", cmp.Or(cfg.DB, ":memory:"))

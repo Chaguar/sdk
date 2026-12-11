@@ -14,8 +14,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	sdk "github.com/Chaguar/sdk"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
-	sdk "github.com/hyperledger/fabric-x-sdk"
 )
 
 // Test-only methods on *Synchronizer.

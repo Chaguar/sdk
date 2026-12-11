@@ -4,7 +4,7 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-package fabricx
+package chaguar
 
 import (
 	"bytes"
@@ -12,31 +12,31 @@ import (
 	"slices"
 
 	"github.com/Chaguar/common/api/applicationpb"
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/blocks/chaguar"
+	"github.com/Chaguar/sdk/endorsement"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/blocks/fabricx"
-	"github.com/hyperledger/fabric-x-sdk/endorsement"
 	"google.golang.org/protobuf/proto"
 )
 
-// NewEndorsementBuilder returns an EndorsementBuilder that produces Fabric-X-format signed responses.
+// NewEndorsementBuilder returns an EndorsementBuilder that produces Chaguar-format signed responses.
 func NewEndorsementBuilder(signer sdk.Signer) EndorsementBuilder {
 	return EndorsementBuilder{signer: signer}
 }
 
-// EndorsementBuilder creates Fabric-X-format signed ProposalResponses wrapped in a Fabric envelope.
+// EndorsementBuilder creates Chaguar-format signed ProposalResponses wrapped in a Fabric envelope.
 type EndorsementBuilder struct {
 	signer sdk.Signer
 }
 
 // Endorse generates a signed proposal response based on the invocation and execution result.
-// It follows the Fabric-X transaction and signature format, wrapped in a Fabric envelope.
+// It follows the Chaguar transaction and signature format, wrapped in a Fabric envelope.
 func (e EndorsementBuilder) Endorse(inv endorsement.Invocation, res endorsement.ExecutionResult) (*peer.ProposalResponse, error) {
 	if err := res.Validate(); err != nil {
 		return nil, err
 	}
-	metadata, err := fabricx.EncodeMetadata(fabricx.Metadata{
+	metadata, err := chaguar.EncodeMetadata(chaguar.Metadata{
 		InputArgs: inv.Args,
 		Event:     res.Event,
 		EventName: res.EventName,
@@ -81,7 +81,7 @@ func (e EndorsementBuilder) Endorse(inv endorsement.Invocation, res endorsement.
 	}, nil
 }
 
-// buildTx splits the read-write set into the three Fabric-X access kinds, sorted
+// buildTx splits the read-write set into the three Chaguar access kinds, sorted
 // by key so the result does not depend on the caller's ordering. Every endorser
 // of a transaction has to produce the same bytes, so this stays deterministic.
 func buildTx(rws blocks.ReadWriteSet, namespace string, nsVersion uint64, metadata [][]byte) *applicationpb.Tx {
@@ -96,7 +96,7 @@ func buildTx(rws blocks.ReadWriteSet, namespace string, nsVersion uint64, metada
 	blindWrites := make([]*applicationpb.Write, 0)
 
 	for _, w := range writes {
-		// Fabric-X has no delete operation: a delete is a write of a nil value,
+		// Chaguar has no delete operation: a delete is a write of a nil value,
 		// which the committer stores as a NULL value at the next version.
 		if w.IsDelete {
 			w.Value = nil

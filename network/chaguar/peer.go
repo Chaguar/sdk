@@ -4,7 +4,7 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-package fabricx
+package chaguar
 
 import (
 	"context"
@@ -14,16 +14,16 @@ import (
 
 	"github.com/Chaguar/common/api/committerpb"
 	"github.com/Chaguar/common/protoutil"
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/blocks/fabricx"
-	"github.com/hyperledger/fabric-x-sdk/network"
-	"github.com/hyperledger/fabric-x-sdk/notification"
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/blocks/chaguar"
+	"github.com/Chaguar/sdk/network"
+	"github.com/Chaguar/sdk/notification"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
-// NewPeer dials a Fabric-X committer sidecar and binds it to the given channel.
+// NewPeer dials a Chaguar committer sidecar and binds it to the given channel.
 //
 // It takes no signer: the sidecar does not verify the signature of the Deliver request
 // SubscribeBlocks makes, so that request is sent unsigned. Restrict access with conf.TLS (mTLS).
@@ -35,7 +35,7 @@ func NewPeer(conf network.PeerConf, channel string) (*Peer, error) {
 	return &Peer{Peer: peer, channel: channel}, nil
 }
 
-// Peer is a channel-bound client for a Fabric-X committer sidecar.
+// Peer is a channel-bound client for a Chaguar committer sidecar.
 type Peer struct {
 	*network.Peer
 	channel string
@@ -178,7 +178,7 @@ func toProtoStreamAllRequest(req *notification.StreamAllRequest) *committerpb.St
 
 // toProtoFilterStatus expands the coarse, protocol-neutral filter statuses into
 // the concrete sidecar status codes they cover. StatusEndorsementPolicyFailure
-// has no distinct Fabric-X code of its own so it expands to the same code as
+// has no distinct Chaguar code of its own so it expands to the same code as
 // StatusInvalidSignature. StatusUnrecognized is dropped.
 func toProtoFilterStatus(statuses []blocks.Status) []committerpb.Status {
 	if len(statuses) == 0 {
@@ -221,7 +221,7 @@ func toProtoFilterStatus(statuses []blocks.Status) []committerpb.Status {
 func convertBlockEvent(batch *committerpb.BlockEvent) notification.AllTxBatch {
 	events := make([]notification.CommittedTxEvent, len(batch.Events))
 	for i, e := range batch.Events {
-		md := fabricx.DecodeMetadata(e.Metadata)
+		md := chaguar.DecodeMetadata(e.Metadata)
 		events[i] = notification.CommittedTxEvent{
 			Transaction: blocks.Transaction{
 				ID:        e.Ref.GetTxId(),
@@ -230,12 +230,12 @@ func convertBlockEvent(batch *committerpb.BlockEvent) notification.AllTxBatch {
 				Event:     md.Event,
 				EventName: md.EventName,
 				Payload:   md.Payload,
-				NsRWS:     fabricx.DecodeNamespaces(e.Namespaces),
+				NsRWS:     chaguar.DecodeNamespaces(e.Namespaces),
 			},
 			BlockNum:     e.Ref.GetBlockNum(),
 			Endorsements: e.Endorsements,
 		}
-		events[i].SetStatus(fabricx.StatusFromCommitterStatus(e.Status))
+		events[i].SetStatus(chaguar.StatusFromCommitterStatus(e.Status))
 	}
 	out := notification.AllTxBatch{Events: events}
 	if h := batch.GetHeader(); h != nil {
@@ -250,7 +250,7 @@ func convertBlockEvent(batch *committerpb.BlockEvent) notification.AllTxBatch {
 func convertTxStatuses(statuses []*committerpb.TxStatus) []notification.TxStatusEvent {
 	events := make([]notification.TxStatusEvent, 0, len(statuses))
 	for _, s := range statuses {
-		status, rawCode, reason := fabricx.StatusFromCommitterStatus(s.Status)
+		status, rawCode, reason := chaguar.StatusFromCommitterStatus(s.Status)
 		events = append(events, notification.TxStatusEvent{
 			TxID:     s.Ref.GetTxId(),
 			BlockNum: s.Ref.GetBlockNum(),
@@ -271,14 +271,14 @@ func convertNotificationResponse(res *committerpb.NotificationResponse) []notifi
 			Status: blocks.StatusUnknown,
 		})
 	}
-	// TODO: RejectedTxIds field was added in a later version of fabric-x-common.
+	// TODO: RejectedTxIds field was added in a later version of Chaguar/common.
 	// The current version (v0.1.1-0.20260219094834-26c5a49ed548) only has
 	// TxStatusEvents and TimeoutTxIds fields. Rejections will be handled
-	// when the SDK upgrades to a newer version of fabric-x-common.
+	// when the SDK upgrades to a newer version of Chaguar/common.
 	return events
 }
 
-// NewSynchronizer creates a Fabric-X Synchronizer that streams blocks from the
+// NewSynchronizer creates a Chaguar Synchronizer that streams blocks from the
 // sidecar and maintains a local world state. It supports catch-up from any block
 // height, automatic reconnection, and liveness/readiness probes.
 //
@@ -293,7 +293,7 @@ func NewSynchronizer(db network.BlockHeightReader, channel string, conf network.
 	return network.NewSynchronizer(
 		db,
 		peer,
-		blocks.NewProcessor(fabricx.NewBlockParser(logger), handlers),
+		blocks.NewProcessor(chaguar.NewBlockParser(logger), handlers),
 		logger,
 	)
 }

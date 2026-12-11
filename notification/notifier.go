@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 */
 
 // Package notification provides two complementary ways to receive committed
-// transaction events from the Fabric-X sidecar Notification Service:
+// transaction events from the Chaguar sidecar Notification Service:
 //
 // Notifier wraps OpenNotificationStream, a bidirectional stream where you push
 // transaction IDs to watch and receive back their commit status. Use this when
@@ -24,8 +24,8 @@ import (
 	"fmt"
 	"time"
 
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks"
 )
 
 // NewProcessor creates a new notification processor with the given handlers.
@@ -58,13 +58,13 @@ func (p *Processor) ProcessStatuses(ctx context.Context, events []TxStatusEvent)
 }
 
 // NotificationPeer is the interface for opening a notification stream.
-// It is satisfied by network/fabricx.Peer.
+// It is satisfied by network/chaguar.Peer.
 type NotificationPeer interface {
 	Notify(ctx context.Context, txIDs <-chan []string, processor *Processor, timeout time.Duration) error
 }
 
-// Notifier manages subscriptions to the Fabric-X Notification Service.
-// It delegates the gRPC stream to a NotificationPeer (typically a fabricx.Peer),
+// Notifier manages subscriptions to the Chaguar Notification Service.
+// It delegates the gRPC stream to a NotificationPeer (typically a chaguar.Peer),
 // pre-binding the processor for each Subscribe call.
 type Notifier struct {
 	peer      NotificationPeer
@@ -93,7 +93,7 @@ func (n *Notifier) Subscribe(ctx context.Context, txIDs <-chan []string) error {
 }
 
 // TxStatusEvent represents a transaction status notification from the
-// Fabric-X Notification Service.
+// Chaguar Notification Service.
 type TxStatusEvent struct {
 	TxID     string
 	BlockNum uint64

@@ -10,7 +10,7 @@ import "slices"
 
 // Status is the protocol-neutral outcome of a transaction. It abstracts over
 // the finer-grained status codes reported by a specific ledger (classic
-// Fabric's peer.TxValidationCode, or the Fabric-X sidecar's
+// Fabric's peer.TxValidationCode, or the Chaguar sidecar's
 // committerpb.Status). The original, ledger-specific code is preserved in
 // full alongside Status wherever it is produced: RawCode carries the exact
 // code and Reason its human-readable name, so no diagnostic detail is lost
@@ -19,7 +19,7 @@ import "slices"
 //
 // The concrete mapping from a ledger-specific code onto a Status lives in the
 // protocol-specific sub-packages that already depend on the relevant protos
-// (blocks/fabric, blocks/fabricx), keeping this package free of them.
+// (blocks/fabric, blocks/chaguar), keeping this package free of them.
 type Status int32
 
 const (
@@ -47,7 +47,7 @@ const (
 	// 7-9 are reserved for future generic, cross-protocol statuses.
 
 	// StatusEndorsementPolicyFailure means a classic-Fabric transaction failed
-	// its namespace's endorsement policy. The Fabric-X committer has no distinct
+	// its namespace's endorsement policy. The Chaguar committer has no distinct
 	// code for this: it classifies both a bad creator signature and an
 	// endorsement policy failure as a signature error.
 	StatusEndorsementPolicyFailure Status = 10
@@ -67,7 +67,7 @@ func (s Status) Valid() bool {
 }
 
 // CodesByStatus inverts a ledger-specific forward-mapping function fn (e.g.
-// fabric.StatusFromValidationCode or fabricx.StatusFromCommitterStatus) over every
+// fabric.StatusFromValidationCode or chaguar.StatusFromCommitterStatus) over every
 // code named in names (that protocol's proto-generated *_name map, e.g.
 // peer.TxValidationCode_name), returning the smallest raw code that maps to each
 // Status. Where several codes map to the same Status, the smallest is returned so

@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"testing"
 
-	sdk "github.com/hyperledger/fabric-x-sdk"
+	sdk "github.com/Chaguar/sdk"
 )
 
 // mockDB is a simple in-memory RecordGetter for tests.
@@ -90,7 +90,7 @@ func TestMVCCValidator(t *testing.T) {
 		},
 		{
 			// Matches validate_reads_ns_*'s SQL: no protocol-specific leniency.
-			name: "key present, version nil: conflict (fabric-x mode too)",
+			name: "key present, version nil: conflict (chaguar mode too)",
 			db: mockDB{
 				ns + "/k": {BlockNum: 1, TxNum: 0},
 			},
@@ -121,7 +121,7 @@ func TestMVCCValidator(t *testing.T) {
 			wantStatus: StatusMVCCConflict,
 		},
 		{
-			name: "fabric-x mode: matching version valid",
+			name: "chaguar mode: matching version valid",
 			db: mockDB{
 				ns + "/k": {Version: 5},
 			},
@@ -132,7 +132,7 @@ func TestMVCCValidator(t *testing.T) {
 			wantStatus: StatusCommitted,
 		},
 		{
-			name: "fabric-x mode: version mismatch conflict",
+			name: "chaguar mode: version mismatch conflict",
 			db: mockDB{
 				ns + "/k": {Version: 5},
 			},
@@ -152,7 +152,7 @@ func TestMVCCValidator(t *testing.T) {
 			wantStatus: StatusCommitted,
 		},
 		{
-			name: "fabric-x mode: tombstone keeps its version",
+			name: "chaguar mode: tombstone keeps its version",
 			db: mockDB{
 				ns + "/k": {BlockNum: 3, Version: 2, IsDelete: true},
 			},
@@ -163,7 +163,7 @@ func TestMVCCValidator(t *testing.T) {
 			wantStatus: StatusCommitted,
 		},
 		{
-			name: "fabric-x mode: nil-version read of a tombstone conflicts",
+			name: "chaguar mode: nil-version read of a tombstone conflicts",
 			db: mockDB{
 				ns + "/k": {BlockNum: 3, Version: 2, IsDelete: true},
 			},
@@ -211,7 +211,7 @@ func TestMVCCValidatorIntraBlock(t *testing.T) {
 	for _, monotonic := range []bool{false, true} {
 		name := "fabric"
 		if monotonic {
-			name = "fabric-x"
+			name = "chaguar"
 		}
 		t.Run(name, func(t *testing.T) {
 			v := newValidator(mockDB{}, monotonic)
@@ -404,7 +404,7 @@ func TestMVCCValidatorCrossBlockStaleRead(t *testing.T) {
 	for _, monotonic := range []bool{false, true} {
 		name := "fabric"
 		if monotonic {
-			name = "fabric-x"
+			name = "chaguar"
 		}
 		t.Run(name, func(t *testing.T) {
 			db := mockDB{}

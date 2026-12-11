@@ -14,9 +14,9 @@ import (
 	"context"
 	"fmt"
 
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
 )
 
 // VersionedDB is the storage interface required by LocalSubmitter for committing blocks.
@@ -52,7 +52,7 @@ type TxParser interface {
 // NewLocalSubmitter creates a LocalSubmitter. recordGetter is used to validate MVCC reads
 // against sharedState's latest committed value; it's usually sharedState itself
 // (a state.VersionedDB is a blocks.RecordGetter).
-// Set monotonicVersions=true for Fabric-X MVCC semantics (per-key version counter) and
+// Set monotonicVersions=true for Chaguar MVCC semantics (per-key version counter) and
 // false for classic Fabric (blockNum/txNum pairs).
 func NewLocalSubmitter(sharedState VersionedDB, recordGetter blocks.RecordGetter, channel, namespace string, packager TxPackager, parser TxParser, monotonicVersions bool) *LocalSubmitter {
 	c := &LocalSubmitter{
