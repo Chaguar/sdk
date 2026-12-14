@@ -9,6 +9,7 @@ package queryservice
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"hash/maphash"
 	"sync"
 	"sync/atomic"
@@ -21,10 +22,16 @@ import (
 // numShards is the number of independently locked parts of the cache.
 const numShards = 64
 
-// fillTimeout bounds a query-service read that fills the cache. The read does
-// not stop when the caller that started it gives up, since others may wait for
-// it, so it needs a bound of its own.
-const fillTimeout = 30 * time.Second
+// DefaultFillTimeout bounds a query-service read that fills the cache, unless
+// WithFillTimeout sets another bound. The read does not stop when the caller
+// that started it gives up, since others may wait for it, so it needs a bound
+// of its own.
+const DefaultFillTimeout = 5 * time.Second
+
+// maxRefetches bounds how often one fill reads again because blocks keep
+// writing the key without a version while it is in flight. Past it, the fill
+// answers its waiters but leaves the key out of the cache.
+const maxRefetches = 3
 
 // CachedStore reads world state from the query service and keeps what it read
 // in memory, so a key costs one query-service read the first time it is used
@@ -41,9 +48,17 @@ const fillTimeout = 30 * time.Second
 // Committed blocks keep the cache current. When a write carries the version
 // the committer gave it, as writes from the Fabric-X notification stream do,
 // a cached key takes the new value if the version is higher than the one it
-// holds. Otherwise the key is removed, and the next read fetches it again. A
-// block never adds a key to the cache, so it can never install an old value,
-// however far behind the delivered blocks are, and no start height is needed.
+// holds. A write without a version, as from the deliver service, removes the
+// key, and the next read fetches it again. A block never adds a key to the
+// cache on its own, so it can never install an old value, however far behind
+// the delivered blocks are, and no start height is needed.
+//
+// A block can write a key while a read of it is in flight. A write with a
+// version is held by the read, and the newer of the two answers enters the
+// cache when the read returns. A write without a version makes the read fetch
+// again before it returns, since its answer may predate the write. Readers of
+// the key wait for the read in flight either way.
+//
 // Hand it only blocks the committer has already applied, such as those from
 // its deliver or notification service: a key evicted before the write is
 // visible would be read back stale. Hand it every block, with all the
@@ -53,6 +68,9 @@ const fillTimeout = 30 * time.Second
 // A snapshot remembers each key it has read, so a transaction that reads a key
 // twice sees the same record both times, even if a block changed the cache in
 // between. The read set then reports the version the transaction computed on.
+// That is all a snapshot fixes: a key it reads for the first time is read at
+// its latest state, so a snapshot is not isolated from later blocks. Records
+// are shared with the cache and with other callers: do not modify them.
 //
 // The cache does not evict on its own: it grows with the set of keys read,
 // including keys that were never written. Do not use it where untrusted
@@ -62,10 +80,11 @@ const fillTimeout = 30 * time.Second
 // and its version with an empty value, and a read of it must report that
 // version.
 type CachedStore struct {
-	client Client
-	seed   maphash.Seed
-	shards [numShards]cacheShard
-	height atomic.Uint64
+	client      Client
+	fillTimeout time.Duration
+	seed        maphash.Seed
+	shards      [numShards]cacheShard
+	height      atomic.Uint64
 
 	hits, misses, evictions, updates, conflicts atomic.Uint64
 }
@@ -82,15 +101,21 @@ type cacheShard struct {
 }
 
 // fill is one query-service read of a key that is not cached. Concurrent
-// misses on the key wait for it instead of reading again.
+// reads of the key wait for it instead of reading again. While a fill is in
+// flight its key has no cache entry. Fields other than done are guarded by the
+// shard's mutex until done is closed, and read-only after.
 type fill struct {
 	done chan struct{}
-	rec  *blocks.WriteRecord
-	err  error
-	// stale is set when a block writes the key while the read is in flight.
-	// The read may predate that block, so it must not enter the cache, and a
-	// new miss must not wait for it. Guarded by the shard's mutex.
-	stale bool
+	// rec and err are the answer, set before done is closed.
+	rec *blocks.WriteRecord
+	err error
+	// block is the newest record a block wrote, with its version, while the
+	// read was in flight. It wins over the read's answer if it is newer.
+	block *blocks.WriteRecord
+	// refetch is set when a block writes the key without a version while the
+	// read is in flight: the answer may predate that write, so the fill reads
+	// again before it returns.
+	refetch bool
 }
 
 // CacheStats counts cache events since the store was created.
@@ -103,15 +128,30 @@ type CacheStats struct {
 	Evictions uint64
 	// Updates counts cached keys a block moved to a newer version in place.
 	Updates uint64
-	// Conflicts counts block writes that reported the version a key already
-	// had in the cache, but with a different value. Such a key is removed. It
-	// should always be zero.
+	// Conflicts counts two answers for one key at the same version with
+	// different values. Each one is reported as an error. It must stay zero.
 	Conflicts uint64
 }
 
+// CachedStoreOption configures a CachedStore.
+type CachedStoreOption func(*CachedStore)
+
+// WithFillTimeout bounds each query-service read that fills the cache.
+// The default is DefaultFillTimeout, which a d of zero or less keeps.
+func WithFillTimeout(d time.Duration) CachedStoreOption {
+	return func(s *CachedStore) {
+		if d > 0 {
+			s.fillTimeout = d
+		}
+	}
+}
+
 // NewCachedStore returns a CachedStore reading through client.
-func NewCachedStore(client Client) *CachedStore {
-	s := &CachedStore{client: client, seed: maphash.MakeSeed()}
+func NewCachedStore(client Client, opts ...CachedStoreOption) *CachedStore {
+	s := &CachedStore{client: client, fillTimeout: DefaultFillTimeout, seed: maphash.MakeSeed()}
+	for _, opt := range opts {
+		opt(s)
+	}
 	for i := range s.shards {
 		s.shards[i].entries = map[string]*blocks.WriteRecord{}
 		s.shards[i].fills = map[string]*fill{}
@@ -125,28 +165,27 @@ func (s *CachedStore) Snapshot(ctx context.Context) (state.Snapshot, error) {
 	return &cachedSnapshot{ctx: ctx, store: s, memo: map[string]*blocks.WriteRecord{}}, nil
 }
 
-// SnapshotAt opens a view of the latest state if block is at or above the last
-// block seen, so a caller that names the current block explicitly still gets
-// an answer. Older blocks return state.ErrHistoryUnavailable. The snapshot is
-// not isolated from later blocks: a key it has not read yet is read at its
-// latest state. Only the keys it has read stay fixed.
-func (s *CachedStore) SnapshotAt(ctx context.Context, block uint64) (state.Snapshot, error) {
-	if block < s.height.Load() {
-		return nil, state.ErrHistoryUnavailable
-	}
-	return s.Snapshot(ctx)
+// SnapshotAt returns state.ErrHistoryUnavailable: the store keeps no history,
+// and its reads are not fixed at any block, so it cannot serve the state as of
+// one. Use Snapshot.
+func (s *CachedStore) SnapshotAt(context.Context, uint64) (state.Snapshot, error) {
+	return nil, state.ErrHistoryUnavailable
 }
 
 // Get reads the latest committed record, or nil if the key was never written.
+// The record is shared with the cache: do not modify it.
 func (s *CachedStore) Get(namespace, key string) (*blocks.WriteRecord, error) {
-	rec, err := s.read(context.Background(), namespace, key)
-	return cloneRecord(rec), err
+	return s.read(context.Background(), namespace, key)
 }
 
 // Handle applies to the cache every write of a valid transaction in the
-// block: it updates a cached key in place if the write carries a newer
-// version, and removes the key if the write carries no version. It records
-// the block's height. Blocks arrive one at a time.
+// block: a write with a version updates the key if it is newer, and a write
+// without one removes the key so that the next read fetches it. It records the
+// block's height. Blocks arrive one at a time.
+//
+// It returns an error if a write reports the version the store already holds
+// for the key but a different value. The committer assigns each version once,
+// so that means the store or its sources are broken, and processing must stop.
 func (s *CachedStore) Handle(_ context.Context, b blocks.Block) error {
 	for _, tx := range b.Transactions {
 		if !tx.Valid() {
@@ -159,9 +198,10 @@ func (s *CachedStore) Handle(_ context.Context, b blocks.Block) error {
 					s.invalidate(ck)
 					continue
 				}
-				s.update(ck, &blocks.WriteRecord{
-					Namespace: ns.Namespace, Key: w.Key, Version: *w.Version, Value: bytes.Clone(w.Value),
-				})
+				rec := &blocks.WriteRecord{Namespace: ns.Namespace, Key: w.Key, Version: *w.Version, Value: bytes.Clone(w.Value)}
+				if err := s.update(ck, rec); err != nil {
+					return fmt.Errorf("block %d: %w", b.Number, err)
+				}
 			}
 		}
 	}
@@ -207,20 +247,20 @@ func (s *CachedStore) read(ctx context.Context, namespace, key string) (*blocks.
 	sh := s.shard(ck)
 
 	sh.mu.Lock()
-	if rec, ok := sh.entries[ck]; ok {
-		sh.mu.Unlock()
-		s.hits.Add(1)
-		return rec, nil
-	}
-	s.misses.Add(1)
 	f := sh.fills[ck]
-	if f == nil || f.stale {
+	if f == nil {
+		if rec, ok := sh.entries[ck]; ok {
+			sh.mu.Unlock()
+			s.hits.Add(1)
+			return rec, nil
+		}
 		f = &fill{done: make(chan struct{})}
 		sh.fills[ck] = f
 		// The read runs on its own so that it serves every waiter even if
 		// the caller that started it gives up.
 		go s.runFill(context.WithoutCancel(ctx), sh, ck, f, namespace, key)
 	}
+	s.misses.Add(1)
 	sh.mu.Unlock()
 
 	select {
@@ -232,24 +272,60 @@ func (s *CachedStore) read(ctx context.Context, namespace, key string) (*blocks.
 }
 
 // runFill reads a key from the query service, without a view, and puts the
-// answer in the cache unless a block wrote the key in the meantime.
+// newer of its answer and any record a block wrote meanwhile in the cache.
 func (s *CachedStore) runFill(ctx context.Context, sh *cacheShard, ck string, f *fill, namespace, key string) {
-	ctx, cancel := context.WithTimeout(ctx, fillTimeout)
-	rec, err := s.fetch(ctx, namespace, key)
-	cancel()
+	var rec *blocks.WriteRecord
+	var err error
+	for attempt := 0; ; attempt++ {
+		fetchCtx, cancel := context.WithTimeout(ctx, s.fillTimeout)
+		rec, err = s.fetch(fetchCtx, namespace, key)
+		cancel()
 
-	sh.mu.Lock()
-	if sh.fills[ck] == f {
-		delete(sh.fills, ck)
+		sh.mu.Lock()
+		if err != nil || !f.refetch || attempt == maxRefetches {
+			break // with the lock held
+		}
+		// A block wrote the key without a version while the read was out,
+		// so the answer may predate it: read again.
+		f.refetch = false
+		sh.mu.Unlock()
 	}
-	f.rec, f.err = rec, err
-	if err == nil && !f.stale {
-		// Only a fill adds keys, one fill per key at a time, and a block
-		// that wrote the key would have marked it stale: the key is unknown.
-		sh.entries[ck] = rec
+
+	delete(sh.fills, ck)
+	b := f.block
+	switch {
+	case err != nil:
+		f.err = err
+	case f.refetch:
+		// Still overtaken after maxRefetches: answer, but do not cache.
+		f.rec = newer(rec, b)
+	case b != nil && rec != nil && b.Version == rec.Version && !bytes.Equal(b.Value, rec.Value):
+		s.conflicts.Add(1)
+		f.err = conflictError(namespace, key, rec.Version)
+	default:
+		f.rec = newer(rec, b)
+		sh.entries[ck] = f.rec
 	}
 	sh.mu.Unlock()
 	close(f.done)
+}
+
+// newer returns the later of the query service's answer and a block's record,
+// either of which may be nil; a nil answer means never written, which any
+// record supersedes.
+func newer(fetched, block *blocks.WriteRecord) *blocks.WriteRecord {
+	if block != nil && (fetched == nil || block.Version > fetched.Version) {
+		return block
+	}
+	return fetched
+}
+
+// conflictError reports two values committed under one version of a key. The
+// committer assigns each version once, so this means a broken store or source,
+// and state can no longer be trusted. Handle returns it, which stops block
+// processing; a read that finds it returns it to its waiters.
+func conflictError(namespace, key string, version uint64) error {
+	return fmt.Errorf("queryservice: key %q in namespace %q has two values at version %d", key, namespace, version)
 }
 
 // fetch reads one key from the query service without a view.
@@ -258,16 +334,19 @@ func (s *CachedStore) fetch(ctx context.Context, namespace, key string) (*blocks
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range rows {
-		if string(r.Key) == key {
-			return &blocks.WriteRecord{Namespace: namespace, Key: key, Version: r.Version, Value: r.Value}, nil
-		}
+	switch {
+	case len(rows) == 0:
+		return nil, nil // never written
+	case len(rows) > 1:
+		return nil, fmt.Errorf("queryservice: asked for key %q in namespace %q, got %d rows", key, namespace, len(rows))
+	case string(rows[0].Key) != key:
+		return nil, fmt.Errorf("queryservice: asked for key %q in namespace %q, got key %q", key, namespace, rows[0].Key)
 	}
-	return nil, nil
+	return &blocks.WriteRecord{Namespace: namespace, Key: key, Version: rows[0].Version, Value: rows[0].Value}, nil
 }
 
-// invalidate removes a key from the cache and marks any read of it in flight
-// as stale.
+// invalidate applies a write without a version: it removes the key from the
+// cache, and makes a read of it in flight fetch again.
 func (s *CachedStore) invalidate(ck string) {
 	sh := s.shard(ck)
 	sh.mu.Lock()
@@ -276,43 +355,42 @@ func (s *CachedStore) invalidate(ck string) {
 		s.evictions.Add(1)
 	}
 	if f := sh.fills[ck]; f != nil {
-		f.stale = true
+		f.refetch = true
 	}
 	sh.mu.Unlock()
 }
 
-// update applies a committed write to a cached key: a higher version replaces
-// the cached record, an older one is ignored. A key not in the cache stays out
-// of it. A read of the key in flight is marked stale, as in invalidate.
-func (s *CachedStore) update(ck string, rec *blocks.WriteRecord) {
+// update applies a write with a version: a newer version replaces the cached
+// record, or is held by the read in flight. An older one is ignored, and a key
+// neither cached nor being read stays out, since a later block may already
+// have replaced the version. The same version with a different value is an
+// error.
+func (s *CachedStore) update(ck string, rec *blocks.WriteRecord) error {
 	sh := s.shard(ck)
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	if f := sh.fills[ck]; f != nil {
-		f.stale = true
+		if f.block != nil && rec.Version == f.block.Version && !bytes.Equal(rec.Value, f.block.Value) {
+			s.conflicts.Add(1)
+			return conflictError(rec.Namespace, rec.Key, rec.Version)
+		}
+		if f.block == nil || rec.Version > f.block.Version {
+			f.block = rec
+		}
+		return nil
 	}
 	cur, ok := sh.entries[ck]
 	switch {
 	case !ok:
-		// Not cached: adding it here could install a value a later block has
-		// already replaced.
+		// Neither cached nor being read: see above.
 	case cur == nil || rec.Version > cur.Version:
 		sh.entries[ck] = rec
 		s.updates.Add(1)
 	case rec.Version == cur.Version && !bytes.Equal(rec.Value, cur.Value):
-		// One of the two answers is wrong: let the next read fetch the truth.
-		delete(sh.entries, ck)
 		s.conflicts.Add(1)
+		return conflictError(rec.Namespace, rec.Key, rec.Version)
 	}
-}
-
-func cloneRecord(rec *blocks.WriteRecord) *blocks.WriteRecord {
-	if rec == nil {
-		return nil
-	}
-	c := *rec
-	c.Value = bytes.Clone(rec.Value)
-	return &c
+	return nil
 }
 
 // cachedSnapshot reads through the store's cache, and remembers each key it
@@ -325,6 +403,7 @@ type cachedSnapshot struct {
 }
 
 // Get reads a record in the snapshot, or nil if the key was never written.
+// The record is shared with the cache: do not modify it.
 func (s *cachedSnapshot) Get(namespace, key string) (*blocks.WriteRecord, error) {
 	ck := cacheKey(namespace, key)
 
@@ -339,7 +418,6 @@ func (s *cachedSnapshot) Get(namespace, key string) (*blocks.WriteRecord, error)
 	if err != nil {
 		return nil, err
 	}
-	rec = cloneRecord(rec)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()

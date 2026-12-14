@@ -9,6 +9,7 @@ package queryservice_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -257,10 +258,10 @@ func TestCachedStoreSnapshotFreezesKeysAtFirstRead(t *testing.T) {
 	}
 }
 
-// A read issued before a block that writes the key can answer after the block
-// was handled. Its answer may be from before the block, so it must not enter
-// the cache, or the key would read stale until it is written again.
-func TestCachedStoreReadInFlightDuringBlockIsNotCached(t *testing.T) {
+// A read issued before a block that writes the key without a version can
+// answer after the block was handled, from before the block. It must read
+// again, so neither the caller nor the cache gets the old value.
+func TestCachedStoreVersionlessWriteDuringReadRefetches(t *testing.T) {
 	client := newLiveClient(row("k1", "old", 5))
 	client.hold, client.started = make(chan struct{}), make(chan struct{}, 4)
 	store := queryservice.NewCachedStore(client)
@@ -276,51 +277,48 @@ func TestCachedStoreReadInFlightDuringBlockIsNotCached(t *testing.T) {
 	if err := store.Handle(context.Background(), writeBlock(1, blocks.StatusCommitted, "k1")); err != nil {
 		t.Fatal(err)
 	}
-	client.hold <- struct{}{}
-	if rec := <-got; rec.Version != 5 {
-		t.Fatalf("in-flight read version = %d, want 5", rec.Version)
+	close(client.hold)
+	if rec := <-got; rec.Version != 6 {
+		t.Fatalf("read version = %d, want 6 (read again after the block)", rec.Version)
 	}
-
-	client.setHold(nil)
-	if rec := mustGet(t, mustSnapshot(t, store), "k1"); rec.Version != 6 {
-		t.Errorf("read after the block: version = %d, want 6 (the stale answer was cached)", rec.Version)
+	if got := client.readCount(); got != 2 {
+		t.Errorf("client reads = %d, want 2", got)
+	}
+	if rec := mustGet(t, mustSnapshot(t, store), "k1"); rec.Version != 6 || client.readCount() != 2 {
+		t.Errorf("cached version = %d after %d reads, want 6 from the cache", rec.Version, client.readCount())
 	}
 }
 
-// A miss that arrives after a block has written the key must not wait for a
-// read issued before the block: it reads again.
-func TestCachedStoreMissDoesNotJoinStaleRead(t *testing.T) {
+// A miss that arrives while a read of the key is in flight waits for it, even
+// after a block has written the key, and gets the read's final answer.
+func TestCachedStoreMissWaitsForReadInFlight(t *testing.T) {
 	client := newLiveClient(row("k1", "old", 5))
 	client.hold, client.started = make(chan struct{}), make(chan struct{}, 4)
 	store := queryservice.NewCachedStore(client)
 
-	first := make(chan *blocks.WriteRecord)
-	go func() {
+	results := make(chan *blocks.WriteRecord, 2)
+	read := func() {
 		rec, _ := snapshotGet(store, "k1")
-		first <- rec
-	}()
+		results <- rec
+	}
+	go read()
 	waitStarted(t, client)
 
 	client.set("k1", "new", 6)
 	if err := store.Handle(context.Background(), writeBlock(1, blocks.StatusCommitted, "k1")); err != nil {
 		t.Fatal(err)
 	}
+	go read()
+	waitFor(t, func() bool { return store.Stats().Misses == 2 })
 
-	second := make(chan *blocks.WriteRecord)
-	go func() {
-		rec, _ := snapshotGet(store, "k1")
-		second <- rec
-	}()
-	waitStarted(t, client) // a second read went out
-
-	client.hold <- struct{}{}
-	client.hold <- struct{}{}
-	r1, r2 := <-first, <-second
-	if r1.Version != 5 || r2.Version != 6 {
-		t.Errorf("versions = %d, %d; want 5 for the read before the block and 6 after", r1.Version, r2.Version)
+	close(client.hold)
+	for range 2 {
+		if rec := <-results; rec.Version != 6 {
+			t.Errorf("read version = %d, want 6", rec.Version)
+		}
 	}
-	if rec := mustGet(t, mustSnapshot(t, store), "k1"); rec.Version != 6 {
-		t.Errorf("cached version = %d, want 6", rec.Version)
+	if got := client.readCount(); got != 2 {
+		t.Errorf("client reads = %d, want 2 (the read and its fetch again)", got)
 	}
 }
 
@@ -396,32 +394,15 @@ func TestCachedStoreCancelledReaderDoesNotFailOthers(t *testing.T) {
 	}
 }
 
-func TestCachedStoreSnapshotAt(t *testing.T) {
+// The store keeps no history and its reads are not fixed at any block, so it
+// serves no snapshot at a height, not even the current one.
+func TestCachedStoreSnapshotAtHasNoHistory(t *testing.T) {
 	store := queryservice.NewCachedStore(newLiveClient())
 	store.SetBlockNumber(10)
-	ctx := context.Background()
-
-	for _, block := range []uint64{10, 11} {
-		if _, err := store.SnapshotAt(ctx, block); err != nil {
-			t.Errorf("SnapshotAt(%d) at height 10: %v, want the latest state", block, err)
+	for _, block := range []uint64{0, 9, 10, 11} {
+		if _, err := store.SnapshotAt(context.Background(), block); !errors.Is(err, state.ErrHistoryUnavailable) {
+			t.Errorf("SnapshotAt(%d): error = %v, want state.ErrHistoryUnavailable", block, err)
 		}
-	}
-	if _, err := store.SnapshotAt(ctx, 9); !errors.Is(err, state.ErrHistoryUnavailable) {
-		t.Errorf("SnapshotAt(9) at height 10: error = %v, want state.ErrHistoryUnavailable", err)
-	}
-}
-
-func TestCachedStoreGetReturnsCopy(t *testing.T) {
-	store := queryservice.NewCachedStore(newLiveClient(row("k1", "v1", 1)))
-
-	rec, err := store.Get("basic", "k1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec.Value[0] = 'X'
-	rec.Version = 99
-	if rec := mustGet(t, mustSnapshot(t, store), "k1"); string(rec.Value) != "v1" || rec.Version != 1 {
-		t.Errorf("cached record changed through a returned copy: %+v", rec)
 	}
 }
 
@@ -455,48 +436,6 @@ func snapshotGet(store *queryservice.CachedStore, key string) (*blocks.WriteReco
 	}
 	defer func() { _ = snap.Close() }()
 	return snap.Get("basic", key)
-}
-
-// A stale read that finishes while a newer read of the key is in flight must
-// leave that newer read in place, so later misses still wait for it.
-func TestCachedStoreStaleReadKeepsNewerReadInFlight(t *testing.T) {
-	client := newLiveClient(row("k1", "old", 5))
-	hold1 := make(chan struct{})
-	client.hold, client.started = hold1, make(chan struct{}, 4)
-	store := queryservice.NewCachedStore(client)
-
-	results := make(chan *blocks.WriteRecord, 3)
-	read := func() {
-		rec, _ := snapshotGet(store, "k1")
-		results <- rec
-	}
-
-	go read()
-	waitStarted(t, client) // read 1, about to go stale
-	client.set("k1", "new", 6)
-	if err := store.Handle(context.Background(), writeBlock(1, blocks.StatusCommitted, "k1")); err != nil {
-		t.Fatal(err)
-	}
-	hold2 := make(chan struct{})
-	client.setHold(hold2)
-	go read()
-	waitStarted(t, client) // read 2, current
-
-	close(hold1) // read 1 finishes, stale
-	if rec := <-results; rec.Version != 5 {
-		t.Fatalf("stale read version = %d, want 5", rec.Version)
-	}
-	go read() // must wait for read 2, not start a third
-	waitFor(t, func() bool { return store.Stats().Misses == 3 })
-	close(hold2)
-	for range 2 {
-		if rec := <-results; rec.Version != 6 {
-			t.Errorf("read version = %d, want 6", rec.Version)
-		}
-	}
-	if got := client.readCount(); got != 2 {
-		t.Errorf("client reads = %d, want 2", got)
-	}
 }
 
 // A failed read is reported to every caller waiting for it and is not cached:
@@ -535,8 +474,8 @@ func TestCachedStoreFailedReadIsNotCached(t *testing.T) {
 }
 
 // An answer of "never written" that races the key's first write must not be
-// cached, or the key would read as absent until it is written again.
-func TestCachedStoreAbsentReadDuringFirstWriteIsNotCached(t *testing.T) {
+// cached or returned: the read fetches again and finds the key.
+func TestCachedStoreAbsentReadDuringFirstWriteRefetches(t *testing.T) {
 	client := newLiveClient()
 	client.hold, client.started = make(chan struct{}), make(chan struct{}, 4)
 	store := queryservice.NewCachedStore(client)
@@ -552,13 +491,11 @@ func TestCachedStoreAbsentReadDuringFirstWriteIsNotCached(t *testing.T) {
 		t.Fatal(err)
 	}
 	close(client.hold)
-	if rec := <-got; rec != nil {
-		t.Fatalf("in-flight read = %+v, want nil (never written when it was read)", rec)
+	if rec := <-got; rec == nil || rec.Version != 0 {
+		t.Fatalf("read = %+v, want version 0", rec)
 	}
-
-	client.setHold(nil)
-	if rec := mustGet(t, mustSnapshot(t, store), "k1"); rec == nil || rec.Version != 0 {
-		t.Errorf("read after the first write = %+v, want version 0", rec)
+	if rec := mustGet(t, mustSnapshot(t, store), "k1"); rec == nil || rec.Version != 0 || client.readCount() != 2 {
+		t.Errorf("cached = %+v after %d reads, want version 0 from the cache", rec, client.readCount())
 	}
 }
 
@@ -611,7 +548,7 @@ func TestCachedStoreVersionedWriteUpdatesInPlace(t *testing.T) {
 }
 
 // A replayed write with an older version must not move a cached key back, and
-// a write with the cached version must not change it.
+// a write with the cached version and value changes nothing.
 func TestCachedStoreOlderVersionedWriteIsIgnored(t *testing.T) {
 	client := newLiveClient(row("k1", "v37", 37))
 	store := queryservice.NewCachedStore(client)
@@ -620,19 +557,32 @@ func TestCachedStoreOlderVersionedWriteIsIgnored(t *testing.T) {
 
 	for _, b := range []blocks.Block{
 		versionedBlock(12, "k1", "v0", 0),
-		versionedBlock(13, "k1", "v37", 37), // same version, same value: no conflict
-		versionedBlock(14, "k1", "other", 37),
+		versionedBlock(13, "k1", "v37", 37),
 	} {
 		if err := store.Handle(ctx, b); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// The conflicting write evicted k1, so it is read again from the query service.
 	if rec := mustGet(t, mustSnapshot(t, store), "k1"); string(rec.Value) != "v37" || rec.Version != 37 {
 		t.Errorf("k1 = %+v, want v37 at version 37", rec)
 	}
-	if st := store.Stats(); st.Updates != 0 || st.Conflicts != 1 || client.readCount() != 2 {
-		t.Errorf("stats = %+v, reads = %d; want no updates, 1 conflict and the key read again", st, client.readCount())
+	if st := store.Stats(); st.Updates != 0 || st.Conflicts != 0 || client.readCount() != 1 {
+		t.Errorf("stats = %+v, reads = %d; want no updates, no conflicts and one read", st, client.readCount())
+	}
+}
+
+// Two values at one version mean a broken store or source, so Handle reports
+// it as an error.
+func TestCachedStoreConflictingWriteIsAnError(t *testing.T) {
+	store := queryservice.NewCachedStore(newLiveClient(row("k1", "v37", 37)))
+	mustGet(t, mustSnapshot(t, store), "k1")
+
+	err := store.Handle(context.Background(), versionedBlock(14, "k1", "other", 37))
+	if err == nil || !strings.Contains(err.Error(), "two values at version 37") {
+		t.Fatalf("Handle error = %v, want a conflict at version 37", err)
+	}
+	if st := store.Stats(); st.Conflicts != 1 {
+		t.Errorf("conflicts = %d, want 1", st.Conflicts)
 	}
 }
 
@@ -652,31 +602,69 @@ func TestCachedStoreVersionedWriteDoesNotInsert(t *testing.T) {
 	}
 }
 
-// A read in flight when a versioned write lands is stale too, and must not
-// enter the cache.
-func TestCachedStoreReadInFlightDuringVersionedWriteIsNotCached(t *testing.T) {
-	client := newLiveClient(row("k1", "old", 5))
+// A block can write the key with a version while a read of it is in flight.
+// The newer of the two answers is returned and cached, with no further read.
+func TestCachedStoreVersionedWriteDuringReadKeepsTheNewer(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		blockVersion uint64
+		wantValue    string
+		wantVersion  uint64
+	}{
+		{"block newer", 6, "block", 6},
+		{"block older, a replay", 3, "fetched", 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := newLiveClient(row("k1", "fetched", 5))
+			client.hold, client.started = make(chan struct{}), make(chan struct{}, 4)
+			store := queryservice.NewCachedStore(client)
+
+			got := make(chan *blocks.WriteRecord)
+			go func() {
+				rec, _ := snapshotGet(store, "k1")
+				got <- rec
+			}()
+			waitStarted(t, client) // the read has taken its answer: version 5
+			if err := store.Handle(context.Background(), versionedBlock(1, "k1", "block", tc.blockVersion)); err != nil {
+				t.Fatal(err)
+			}
+			close(client.hold)
+			if rec := <-got; string(rec.Value) != tc.wantValue || rec.Version != tc.wantVersion {
+				t.Fatalf("read = %+v, want %s at version %d", rec, tc.wantValue, tc.wantVersion)
+			}
+			if rec := mustGet(t, mustSnapshot(t, store), "k1"); rec.Version != tc.wantVersion || client.readCount() != 1 {
+				t.Errorf("cached = %+v after %d reads, want version %d from the cache", rec, client.readCount(), tc.wantVersion)
+			}
+		})
+	}
+}
+
+// A block's value and the read's answer at the same version but different
+// values are a conflict: the waiting reader gets an error and nothing is cached.
+func TestCachedStoreConflictDuringReadIsAnError(t *testing.T) {
+	client := newLiveClient(row("k1", "fetched", 5))
 	client.hold, client.started = make(chan struct{}), make(chan struct{}, 4)
 	store := queryservice.NewCachedStore(client)
 
-	got := make(chan *blocks.WriteRecord)
+	errs := make(chan error)
 	go func() {
-		rec, _ := snapshotGet(store, "k1")
-		got <- rec
+		_, err := snapshotGet(store, "k1")
+		errs <- err
 	}()
 	waitStarted(t, client)
-	client.set("k1", "new", 6)
-	if err := store.Handle(context.Background(), versionedBlock(1, "k1", "new", 6)); err != nil {
+	if err := store.Handle(context.Background(), versionedBlock(1, "k1", "block", 5)); err != nil {
 		t.Fatal(err)
 	}
 	close(client.hold)
-	if rec := <-got; rec.Version != 5 {
-		t.Fatalf("in-flight read version = %d, want 5", rec.Version)
+	if err := <-errs; err == nil || !strings.Contains(err.Error(), "two values at version 5") {
+		t.Fatalf("read error = %v, want a conflict at version 5", err)
 	}
-
-	client.setHold(nil)
-	if rec := mustGet(t, mustSnapshot(t, store), "k1"); rec.Version != 6 {
-		t.Errorf("read after the block: version = %d, want 6", rec.Version)
+	if store.Stats().Conflicts != 1 {
+		t.Errorf("conflicts = %d, want 1", store.Stats().Conflicts)
+	}
+	mustGet(t, mustSnapshot(t, store), "k1")
+	if got := client.readCount(); got != 2 {
+		t.Errorf("client reads = %d, want 2 (the conflict was not cached)", got)
 	}
 }
 
@@ -700,4 +688,170 @@ func TestCachedStoreVersionedDeleteKeepsTheRow(t *testing.T) {
 	if rec == nil || rec.Version != 1 || len(rec.Value) != 0 || rec.IsDelete {
 		t.Fatalf("k1 = %+v, want an empty value at version 1, not a delete", rec)
 	}
+}
+
+// rowsClient answers every read with the same rows, whatever key is asked for.
+type rowsClient struct{ rows []queryservice.Row }
+
+func (c rowsClient) BeginView(context.Context) (string, error) { return "", nil }
+func (c rowsClient) EndView(context.Context, string) error     { return nil }
+func (c rowsClient) Close() error                              { return nil }
+func (c rowsClient) GetRows(context.Context, string, string, [][]byte) ([]queryservice.Row, error) {
+	return c.rows, nil
+}
+
+// An answer with a row for another key, or with more than one row, is not
+// something the query service may return for a one-key read: report it, and
+// do not cache "never written" for the key.
+func TestCachedStoreRejectsUnexpectedRows(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		rows []queryservice.Row
+		want string
+	}{
+		{"other key", []queryservice.Row{row("k2", "v", 1)}, `got key "k2"`},
+		{"two rows", []queryservice.Row{row("k1", "v", 1), row("k1", "w", 2)}, "got 2 rows"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := queryservice.NewCachedStore(rowsClient{rows: tc.rows})
+			if _, err := snapshotGet(store, "k1"); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error = %v, want it to mention %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// WithFillTimeout bounds a read that the query service never answers.
+func TestCachedStoreFillTimeout(t *testing.T) {
+	client := newLiveClient(row("k1", "v", 1))
+	client.hold, client.started = make(chan struct{}), make(chan struct{}, 4) // never released
+	store := queryservice.NewCachedStore(client, queryservice.WithFillTimeout(50*time.Millisecond))
+
+	start := time.Now()
+	if _, err := snapshotGet(store, "k1"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("error = %v, want context.DeadlineExceeded", err)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("read took %v, want about the 50ms timeout", d)
+	}
+}
+
+// Blocks that keep writing the key without a version while it is read make
+// the read fetch again only a bounded number of times. Past the bound it
+// answers, but leaves the key out of the cache, since its answer may still be
+// older than the last write.
+func TestCachedStoreRefetchIsBounded(t *testing.T) {
+	client := newLiveClient(row("k1", "v", 1))
+	client.hold, client.started = make(chan struct{}), make(chan struct{}, 8)
+	store := queryservice.NewCachedStore(client)
+
+	got := make(chan *blocks.WriteRecord)
+	go func() {
+		rec, _ := snapshotGet(store, "k1")
+		got <- rec
+	}()
+	const fetches = 4 // the first read and three more
+	for n := range fetches {
+		waitStarted(t, client)
+		if err := store.Handle(context.Background(), writeBlock(uint64(n+1), blocks.StatusCommitted, "k1")); err != nil {
+			t.Fatal(err)
+		}
+		client.hold <- struct{}{}
+	}
+	if rec := <-got; rec == nil || string(rec.Value) != "v" || rec.Version != 1 {
+		t.Fatalf("read = %+v, want v at version 1", rec)
+	}
+	if got := client.readCount(); got != fetches {
+		t.Fatalf("client reads = %d, want %d", got, fetches)
+	}
+	client.setHold(nil)
+	mustGet(t, mustSnapshot(t, store), "k1")
+	if got := client.readCount(); got != fetches+1 {
+		t.Errorf("client reads = %d, want %d (the overtaken answer was not cached)", got, fetches+1)
+	}
+}
+
+// A block that writes the key with a version and then one without, both while
+// a read is in flight: the read fetches again and returns the newest state.
+func TestCachedStoreVersionedThenVersionlessWriteDuringRead(t *testing.T) {
+	client := newLiveClient(row("k1", "v5", 5))
+	client.hold, client.started = make(chan struct{}), make(chan struct{}, 4)
+	store := queryservice.NewCachedStore(client)
+
+	got := make(chan *blocks.WriteRecord)
+	go func() {
+		rec, _ := snapshotGet(store, "k1")
+		got <- rec
+	}()
+	waitStarted(t, client)
+	ctx := context.Background()
+	if err := store.Handle(ctx, versionedBlock(1, "k1", "v6", 6)); err != nil {
+		t.Fatal(err)
+	}
+	client.set("k1", "v7", 7)
+	if err := store.Handle(ctx, writeBlock(2, blocks.StatusCommitted, "k1")); err != nil {
+		t.Fatal(err)
+	}
+	close(client.hold)
+	if rec := <-got; rec.Version != 7 {
+		t.Fatalf("read version = %d, want 7", rec.Version)
+	}
+	if rec := mustGet(t, mustSnapshot(t, store), "k1"); rec.Version != 7 || client.readCount() != 2 {
+		t.Errorf("cached = %+v after %d reads, want version 7 from the cache", rec, client.readCount())
+	}
+}
+
+// A fetch again that fails reports the error to the waiters and caches nothing.
+func TestCachedStoreFailedRefetchIsNotCached(t *testing.T) {
+	client := newLiveClient(row("k1", "v", 5))
+	client.hold, client.started = make(chan struct{}), make(chan struct{}, 4)
+	store := queryservice.NewCachedStore(client)
+
+	errs := make(chan error)
+	go func() {
+		_, err := snapshotGet(store, "k1")
+		errs <- err
+	}()
+	waitStarted(t, client)
+	if err := store.Handle(context.Background(), writeBlock(1, blocks.StatusCommitted, "k1")); err != nil {
+		t.Fatal(err)
+	}
+	client.mu.Lock()
+	client.err = errors.New("unavailable") // seen by the fetch again
+	client.mu.Unlock()
+	close(client.hold)
+	if err := <-errs; err == nil || err.Error() != "unavailable" {
+		t.Fatalf("read error = %v, want unavailable", err)
+	}
+	client.mu.Lock()
+	client.err = nil
+	client.mu.Unlock()
+	mustGet(t, mustSnapshot(t, store), "k1")
+	if got := client.readCount(); got != 3 {
+		t.Errorf("client reads = %d, want 3 (nothing was cached)", got)
+	}
+}
+
+// Two blocks reporting different values at one version while a read is in
+// flight are a conflict, which Handle reports.
+func TestCachedStoreBlockConflictDuringReadIsAnError(t *testing.T) {
+	client := newLiveClient(row("k1", "v", 4))
+	client.hold, client.started = make(chan struct{}), make(chan struct{}, 4)
+	store := queryservice.NewCachedStore(client)
+
+	done := make(chan struct{})
+	go func() {
+		_, _ = snapshotGet(store, "k1")
+		close(done)
+	}()
+	waitStarted(t, client)
+	ctx := context.Background()
+	if err := store.Handle(ctx, versionedBlock(1, "k1", "x", 5)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Handle(ctx, versionedBlock(2, "k1", "y", 5)); err == nil || !strings.Contains(err.Error(), "two values at version 5") {
+		t.Fatalf("Handle error = %v, want a conflict at version 5", err)
+	}
+	close(client.hold)
+	<-done
 }
