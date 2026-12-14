@@ -288,3 +288,18 @@ func TestGetState_NotFoundVersion(t *testing.T) {
 		}
 	}
 }
+
+// A store may share its records with other readers, so a caller that changes
+// the value it got must not change the store's record.
+func TestGetState_ReturnsOwnCopy(t *testing.T) {
+	shared := &blocks.WriteRecord{Version: 3, Value: []byte("value")}
+	sim := newSimMonotonic(&mockSnapshot{data: map[string]*blocks.WriteRecord{"ns/a": shared}})
+	val, err := sim.GetState("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	val[0] = 'X'
+	if string(shared.Value) != "value" {
+		t.Errorf("store record changed to %q through the returned value", shared.Value)
+	}
+}

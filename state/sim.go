@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package state
 
 import (
+	"bytes"
 	"errors"
 
 	"github.com/hyperledger/fabric-x-sdk/blocks"
@@ -83,7 +84,9 @@ func (s *SimulationStore) GetState(key string) ([]byte, error) {
 		}
 
 		if !record.IsDelete {
-			val = record.Value
+			// A store may share the record with other readers, as the
+			// cached query-service store does: hand the caller its own copy.
+			val = bytes.Clone(record.Value)
 		}
 	}
 	s.reads[key] = read
