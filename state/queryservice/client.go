@@ -46,8 +46,17 @@ type Client interface {
 // spread them.
 const DefaultConnections = 8
 
-// callTimeout bounds a single call.
+// callTimeout bounds a single call whose context has no deadline of its own.
 const callTimeout = 5 * time.Second
+
+// withCallTimeout bounds a call by callTimeout, unless the caller's context
+// already carries a deadline, which then decides.
+func withCallTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
+	if _, ok := ctx.Deadline(); ok {
+		return context.WithCancel(ctx)
+	}
+	return context.WithTimeout(ctx, callTimeout)
+}
 
 // GRPCClient reads from the query service, spreading views over its
 // connections. A view's calls all go over the connection that opened it, in
@@ -83,7 +92,7 @@ func NewGRPCClient(conf network.PeerConf, conns int) (*GRPCClient, error) {
 // view's first read. The query service may share that snapshot with views
 // opened shortly before (view-aggregation-window), so keep the window short.
 func (c *GRPCClient) BeginView(ctx context.Context) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := withCallTimeout(ctx)
 	defer cancel()
 
 	client := c.pick()
@@ -97,7 +106,7 @@ func (c *GRPCClient) BeginView(ctx context.Context) (string, error) {
 
 // GetRows reads keys in the view, or the latest state if viewID is empty.
 func (c *GRPCClient) GetRows(ctx context.Context, viewID, ns string, keys [][]byte) ([]Row, error) {
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := withCallTimeout(ctx)
 	defer cancel()
 
 	q := &committerpb.Query{Namespaces: []*committerpb.QueryNamespace{{NsId: ns, Keys: keys}}}
@@ -123,7 +132,7 @@ func (c *GRPCClient) GetRows(ctx context.Context, viewID, ns string, keys [][]by
 
 // EndView closes a view.
 func (c *GRPCClient) EndView(ctx context.Context, viewID string) error {
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := withCallTimeout(ctx)
 	defer cancel()
 
 	_, err := c.clientFor(viewID).EndView(ctx, &committerpb.View{Id: viewID})

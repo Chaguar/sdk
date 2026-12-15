@@ -29,11 +29,6 @@ const DefaultShards = 64
 // of its own.
 const DefaultFillTimeout = 30 * time.Second
 
-// maxRefetches bounds how often one fill reads again because blocks keep
-// writing the key without a version while it is in flight. Past it, the fill
-// answers its waiters but leaves the key out of the cache.
-const maxRefetches = 3
-
 // CachedStore reads world state from the query service and keeps what it read
 // in memory, so a key costs one query-service read the first time it is used
 // and none after that while it stays cached. It keeps nothing across a restart
@@ -56,9 +51,10 @@ const maxRefetches = 3
 //
 // A block can write a key while a read of it is in flight. A write with a
 // version is held by the read, and the newer of the two answers enters the
-// cache when the read returns. A write without a version makes the read fetch
-// again before it returns, since its answer may predate the write. Readers of
-// the key wait for the read in flight either way.
+// cache when the read returns. A write without a version keeps the read's
+// answer out of the cache, since it may predate the write; the readers waiting
+// for it still get it, and the committer rejects an endorsement built on it if
+// it is stale. Readers of the key wait for the read in flight either way.
 //
 // Hand it only blocks the committer has already applied, such as those from
 // its deliver or notification service: a key evicted before the write is
@@ -113,10 +109,10 @@ type fill struct {
 	// block is the newest record a block wrote, with its version, while the
 	// read was in flight. It wins over the read's answer if it is newer.
 	block *blocks.WriteRecord
-	// refetch is set when a block writes the key without a version while the
-	// read is in flight: the answer may predate that write, so the fill reads
-	// again before it returns.
-	refetch bool
+	// overtaken is set when a block writes the key without a version while
+	// the read is in flight: the answer may predate that write, so it is not
+	// cached.
+	overtaken bool
 }
 
 // CacheStats counts cache events since the store was created.
@@ -287,39 +283,25 @@ func (s *CachedStore) read(ctx context.Context, namespace, key string) (*blocks.
 }
 
 // runFill reads a key from the query service, without a view, and puts the
-// newer of its answer and any record a block wrote meanwhile in the cache.
+// newer of its answer and any record a block wrote meanwhile in the cache,
+// unless a block wrote the key without a version meanwhile.
 func (s *CachedStore) runFill(ctx context.Context, sh *cacheShard, ck string, f *fill, namespace, key string) {
-	var rec *blocks.WriteRecord
-	var err error
-	for attempt := 0; ; attempt++ {
-		fetchCtx, cancel := context.WithTimeout(ctx, s.fillTimeout)
-		rec, err = s.fetch(fetchCtx, namespace, key)
-		cancel()
+	fetchCtx, cancel := context.WithTimeout(ctx, s.fillTimeout)
+	rec, err := s.fetch(fetchCtx, namespace, key)
+	cancel()
 
-		sh.mu.Lock()
-		if err != nil || !f.refetch || attempt == maxRefetches {
-			break // with the lock held
-		}
-		// A block wrote the key without a version while the read was out,
-		// so the answer may predate it: read again.
-		f.refetch = false
-		sh.mu.Unlock()
-	}
-
+	sh.mu.Lock()
 	delete(sh.fills, ck)
-	b := f.block
-	switch {
-	case err != nil:
+	if err == nil {
+		err = s.checkConflict(rec, f.block)
+	}
+	if err != nil {
 		f.err = err
-	case f.refetch:
-		// Still overtaken after maxRefetches: answer, but do not cache.
-		f.rec = newer(rec, b)
-	case b != nil && rec != nil && b.Version == rec.Version && !bytes.Equal(b.Value, rec.Value):
-		s.conflicts.Add(1)
-		f.err = conflictError(namespace, key, rec.Version)
-	default:
-		f.rec = newer(rec, b)
-		sh.entries[ck] = f.rec
+	} else {
+		f.rec = newer(rec, f.block)
+		if !f.overtaken {
+			sh.entries[ck] = f.rec
+		}
 	}
 	sh.mu.Unlock()
 	close(f.done)
@@ -333,6 +315,16 @@ func newer(fetched, block *blocks.WriteRecord) *blocks.WriteRecord {
 		return block
 	}
 	return fetched
+}
+
+// checkConflict returns an error, and counts it, if a and b are records of one
+// key at the same version but with different values. Either may be nil.
+func (s *CachedStore) checkConflict(a, b *blocks.WriteRecord) error {
+	if a == nil || b == nil || a.Version != b.Version || bytes.Equal(a.Value, b.Value) {
+		return nil
+	}
+	s.conflicts.Add(1)
+	return conflictError(a.Namespace, a.Key, a.Version)
 }
 
 // conflictError reports two values committed under one version of a key. The
@@ -361,7 +353,7 @@ func (s *CachedStore) fetch(ctx context.Context, namespace, key string) (*blocks
 }
 
 // invalidate applies a write without a version: it removes the key from the
-// cache, and makes a read of it in flight fetch again.
+// cache, and keeps the answer of a read of it in flight out of the cache.
 func (s *CachedStore) invalidate(ck string) {
 	sh := s.shard(ck)
 	sh.mu.Lock()
@@ -370,7 +362,7 @@ func (s *CachedStore) invalidate(ck string) {
 		s.evictions.Add(1)
 	}
 	if f := sh.fills[ck]; f != nil {
-		f.refetch = true
+		f.overtaken = true
 	}
 	sh.mu.Unlock()
 }
@@ -385,9 +377,8 @@ func (s *CachedStore) update(ck string, rec *blocks.WriteRecord) error {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	if f := sh.fills[ck]; f != nil {
-		if f.block != nil && rec.Version == f.block.Version && !bytes.Equal(rec.Value, f.block.Value) {
-			s.conflicts.Add(1)
-			return conflictError(rec.Namespace, rec.Key, rec.Version)
+		if err := s.checkConflict(rec, f.block); err != nil {
+			return err
 		}
 		if f.block == nil || rec.Version > f.block.Version {
 			f.block = rec
@@ -395,15 +386,15 @@ func (s *CachedStore) update(ck string, rec *blocks.WriteRecord) error {
 		return nil
 	}
 	cur, ok := sh.entries[ck]
-	switch {
-	case !ok:
-		// Neither cached nor being read: see above.
-	case cur == nil || rec.Version > cur.Version:
+	if !ok {
+		return nil // neither cached nor being read: see above
+	}
+	if err := s.checkConflict(rec, cur); err != nil {
+		return err
+	}
+	if cur == nil || rec.Version > cur.Version {
 		sh.entries[ck] = rec
 		s.updates.Add(1)
-	case rec.Version == cur.Version && !bytes.Equal(rec.Value, cur.Value):
-		s.conflicts.Add(1)
-		return conflictError(rec.Namespace, rec.Key, rec.Version)
 	}
 	return nil
 }
