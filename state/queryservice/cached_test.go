@@ -855,3 +855,25 @@ func TestCachedStoreBlockConflictDuringReadIsAnError(t *testing.T) {
 	close(client.hold)
 	<-done
 }
+
+// WithShards changes how the cache is split, not what it holds: a single part
+// and many parts serve the same reads and updates.
+func TestCachedStoreWithShards(t *testing.T) {
+	for _, n := range []int{1, 7, 0} { // 0 keeps the default
+		client := newLiveClient(row("k1", "v5", 5), row("k2", "w", 1))
+		store := queryservice.NewCachedStore(client, queryservice.WithShards(n))
+		snap := mustSnapshot(t, store)
+		mustGet(t, snap, "k1")
+		mustGet(t, snap, "k2")
+		if err := store.Handle(context.Background(), versionedBlock(1, "k1", "v6", 6)); err != nil {
+			t.Fatal(err)
+		}
+		snap = mustSnapshot(t, store)
+		if rec := mustGet(t, snap, "k1"); rec.Version != 6 {
+			t.Errorf("shards %d: k1 version = %d, want 6", n, rec.Version)
+		}
+		if rec := mustGet(t, snap, "k2"); rec.Version != 1 || client.readCount() != 2 {
+			t.Errorf("shards %d: k2 = %+v after %d reads, want version 1 from the cache", n, rec, client.readCount())
+		}
+	}
+}

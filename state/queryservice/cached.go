@@ -19,14 +19,15 @@ import (
 	"github.com/hyperledger/fabric-x-sdk/state"
 )
 
-// numShards is the number of independently locked parts of the cache.
-const numShards = 64
+// DefaultShards is the number of independently locked parts of the cache,
+// unless WithShards sets another number.
+const DefaultShards = 64
 
 // DefaultFillTimeout bounds a query-service read that fills the cache, unless
 // WithFillTimeout sets another bound. The read does not stop when the caller
 // that started it gives up, since others may wait for it, so it needs a bound
 // of its own.
-const DefaultFillTimeout = 5 * time.Second
+const DefaultFillTimeout = 30 * time.Second
 
 // maxRefetches bounds how often one fill reads again because blocks keep
 // writing the key without a version while it is in flight. Past it, the fill
@@ -83,7 +84,7 @@ type CachedStore struct {
 	client      Client
 	fillTimeout time.Duration
 	seed        maphash.Seed
-	shards      [numShards]cacheShard
+	shards      []cacheShard
 	height      atomic.Uint64
 
 	hits, misses, evictions, updates, conflicts atomic.Uint64
@@ -146,11 +147,25 @@ func WithFillTimeout(d time.Duration) CachedStoreOption {
 	}
 }
 
+// WithShards sets the number of independently locked parts of the cache. More
+// parts let more readers and blocks work on the cache at once. The default is
+// DefaultShards, which an n of zero or less keeps.
+func WithShards(n int) CachedStoreOption {
+	return func(s *CachedStore) {
+		if n > 0 {
+			s.shards = make([]cacheShard, n)
+		}
+	}
+}
+
 // NewCachedStore returns a CachedStore reading through client.
 func NewCachedStore(client Client, opts ...CachedStoreOption) *CachedStore {
 	s := &CachedStore{client: client, fillTimeout: DefaultFillTimeout, seed: maphash.MakeSeed()}
 	for _, opt := range opts {
 		opt(s)
+	}
+	if s.shards == nil {
+		s.shards = make([]cacheShard, DefaultShards)
 	}
 	for i := range s.shards {
 		s.shards[i].entries = map[string]*blocks.WriteRecord{}
@@ -237,7 +252,7 @@ func (s *CachedStore) Close() error { return s.client.Close() }
 func cacheKey(namespace, key string) string { return namespace + "\x00" + key }
 
 func (s *CachedStore) shard(ck string) *cacheShard {
-	return &s.shards[maphash.String(s.seed, ck)%numShards]
+	return &s.shards[maphash.String(s.seed, ck)%uint64(len(s.shards))]
 }
 
 // read returns the record for a key from the cache, or from the query service
