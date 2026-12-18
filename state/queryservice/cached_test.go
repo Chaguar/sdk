@@ -9,8 +9,11 @@ package queryservice_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"math/rand/v2"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -163,7 +166,7 @@ func TestCachedStoreEmptyValueIsPresent(t *testing.T) {
 	}
 }
 
-func TestCachedStoreBlockEvictsWrittenKeys(t *testing.T) {
+func TestCachedStoreBlockInvalidatesWrittenKeys(t *testing.T) {
 	client := newLiveClient(row("k1", "v1", 0), row("k2", "v2", 0))
 	store := queryservice.NewCachedStore(client)
 	ctx := context.Background()
@@ -190,10 +193,10 @@ func TestCachedStoreBlockEvictsWrittenKeys(t *testing.T) {
 		t.Errorf("k2 = %+v, want v2b at version 1", rec)
 	}
 	if got := client.readCount() - before; got != 1 {
-		t.Errorf("reads after the blocks = %d, want 1 (only the evicted k2)", got)
+		t.Errorf("reads after the blocks = %d, want 1 (only the invalidated k2)", got)
 	}
-	if st := store.Stats(); st.Evictions != 1 {
-		t.Errorf("evictions = %d, want 1", st.Evictions)
+	if st := store.Stats(); st.Invalidations != 1 {
+		t.Errorf("invalidations = %d, want 1", st.Invalidations)
 	}
 	if h, _ := store.BlockNumber(ctx); h != 2 {
 		t.Errorf("BlockNumber = %d, want 2", h)
@@ -532,8 +535,8 @@ func TestCachedStoreVersionedWriteUpdatesInPlace(t *testing.T) {
 	if got := client.readCount() - before; got != 0 {
 		t.Errorf("reads after the blocks = %d, want 0", got)
 	}
-	if st := store.Stats(); st.Updates != 2 || st.Evictions != 0 {
-		t.Errorf("stats = %+v, want 2 updates and no evictions", st)
+	if st := store.Stats(); st.Updates != 2 || st.Invalidations != 0 {
+		t.Errorf("stats = %+v, want 2 updates and no invalidations", st)
 	}
 }
 
@@ -801,4 +804,525 @@ func TestCachedStoreWithShards(t *testing.T) {
 			t.Errorf("shards %d: k2 = %+v after %d reads, want version 1 from the cache", n, rec, client.readCount())
 		}
 	}
+}
+
+// Bytes counts every cached entry, including an empty value and a key known
+// never written, and drops to zero when a block invalidates them all.
+func TestCachedStoreBytesTracksEntries(t *testing.T) {
+	client := newLiveClient(row("a", "1", 1), row("b", "", 0))
+	store := queryservice.NewCachedStore(client)
+
+	snap := mustSnapshot(t, store)
+	for _, k := range []string{"a", "b", "missing"} {
+		mustGet(t, snap, k)
+	}
+	st := store.Stats()
+	if st.Bytes <= 0 {
+		t.Fatalf("Bytes = %d, want > 0", st.Bytes)
+	}
+	if costs, bytes := queryservice.CostSum(store); costs != bytes || bytes != st.Bytes {
+		t.Fatalf("CostSum = %d, %d, want both %d", costs, bytes, st.Bytes)
+	}
+
+	if err := store.Handle(context.Background(), writeBlock(1, blocks.StatusCommitted, "a", "b", "missing")); err != nil {
+		t.Fatal(err)
+	}
+	if st := store.Stats(); st.Bytes != 0 || st.Invalidations != 3 {
+		t.Errorf("stats = %+v, want 0 bytes and 3 invalidations", st)
+	}
+}
+
+// An update in place moves Bytes by the difference in size.
+func TestCachedStoreBytesFollowUpdates(t *testing.T) {
+	client := newLiveClient(row("a", "x", 1))
+	store := queryservice.NewCachedStore(client)
+	mustGet(t, mustSnapshot(t, store), "a")
+	before := store.Stats().Bytes
+
+	if err := store.Handle(context.Background(), versionedBlock(2, "a", strings.Repeat("y", 1000), 2)); err != nil {
+		t.Fatal(err)
+	}
+	after := store.Stats().Bytes
+	if after-before < 999 {
+		t.Errorf("Bytes grew by %d, want at least 999", after-before)
+	}
+	if costs, bytes := queryservice.CostSum(store); costs != bytes || bytes != after {
+		t.Errorf("CostSum = %d, %d, want both %d", costs, bytes, after)
+	}
+}
+
+// A read that fails, or is overtaken by a versionless write, caches nothing
+// and so costs nothing.
+func TestCachedStoreFailedFillCostsNothing(t *testing.T) {
+	t.Run("error", func(t *testing.T) {
+		client := newLiveClient(row("k1", "v1", 2))
+		client.err = errors.New("unavailable")
+		store := queryservice.NewCachedStore(client)
+		if _, err := snapshotGet(store, "k1"); err == nil {
+			t.Fatal("read succeeded, want an error")
+		}
+		if b := store.Stats().Bytes; b != 0 {
+			t.Errorf("Bytes = %d, want 0", b)
+		}
+	})
+	t.Run("overtaken", func(t *testing.T) {
+		client := newLiveClient(row("k1", "old", 5))
+		client.hold, client.started = make(chan struct{}), make(chan struct{}, 4)
+		store := queryservice.NewCachedStore(client)
+
+		got := make(chan *blocks.WriteRecord)
+		go func() {
+			rec, _ := snapshotGet(store, "k1")
+			got <- rec
+		}()
+		waitStarted(t, client)
+		if err := store.Handle(context.Background(), writeBlock(1, blocks.StatusCommitted, "k1")); err != nil {
+			t.Fatal(err)
+		}
+		close(client.hold)
+		<-got
+		if b := store.Stats().Bytes; b != 0 {
+			t.Errorf("Bytes = %d, want 0", b)
+		}
+	})
+}
+
+// v32 and v64 are values whose length is a size class, so their capacity, and
+// with it the entry's cost, does not depend on how they were allocated.
+var (
+	v32 = strings.Repeat("x", 32)
+	v64 = strings.Repeat("y", 64)
+)
+
+// costOf is the cost of caching key in namespace basic with value.
+func costOf(key, value string) int64 {
+	return queryservice.EntryCost("basic", key, &blocks.WriteRecord{Namespace: "basic", Key: key, Value: []byte(value)})
+}
+
+// boundedStore is a single-shard store whose budget fits exactly k entries of
+// a one-letter key with a 32-byte value.
+func boundedStore(client *liveClient, k int64) (*queryservice.CachedStore, int64) {
+	budget := k * costOf("a", v32)
+	return queryservice.NewCachedStore(client, queryservice.WithShards(1), queryservice.WithMaxBytes(budget)), budget
+}
+
+// read reads key through a new snapshot and fails the test on an error.
+func read(t *testing.T, store *queryservice.CachedStore, key string) *blocks.WriteRecord {
+	t.Helper()
+	return mustGet(t, mustSnapshot(t, store), key)
+}
+
+// handle applies b and fails the test on an error.
+func handle(t *testing.T, store *queryservice.CachedStore, b blocks.Block) {
+	t.Helper()
+	if err := store.Handle(context.Background(), b); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// checkCosts fails the test unless the entries' costs, the byte counter and
+// Stats agree, and stay within budget.
+func checkCosts(t *testing.T, store *queryservice.CachedStore, budget int64) {
+	t.Helper()
+	costs, bytes := queryservice.CostSum(store)
+	if costs != bytes || bytes != store.Stats().Bytes || bytes > budget {
+		t.Errorf("costs %d, bytes %d, Stats %d, want all equal and at most %d", costs, bytes, store.Stats().Bytes, budget)
+	}
+}
+
+// cached reports whether a read of key is served without a query-service read.
+func cached(t *testing.T, store *queryservice.CachedStore, client *liveClient, key string) bool {
+	t.Helper()
+	before := client.readCount()
+	read(t, store, key)
+	return client.readCount() == before
+}
+
+// Adding an entry past the budget evicts the oldest unvisited one.
+func TestCachedStoreEvictsOverBudget(t *testing.T) {
+	client := newLiveClient(row("a", v32, 1), row("b", v32, 1), row("c", v32, 1))
+	store, budget := boundedStore(client, 2)
+	for _, k := range []string{"a", "b", "c"} {
+		read(t, store, k)
+	}
+	if st := store.Stats(); st.Evictions != 1 || st.Invalidations != 0 {
+		t.Errorf("stats = %+v, want 1 eviction and no invalidations", st)
+	}
+	checkCosts(t, store, budget)
+	if cached(t, store, client, "a") {
+		t.Error("a is still cached, want it evicted")
+	}
+}
+
+// A key hit since it was added survives the next eviction.
+func TestCachedStoreEvictionKeepsHotKeys(t *testing.T) {
+	client := newLiveClient(row("a", v32, 1), row("b", v32, 1), row("c", v32, 1))
+	store, budget := boundedStore(client, 2)
+	read(t, store, "a")
+	read(t, store, "a") // a hit
+	read(t, store, "b")
+	read(t, store, "c")
+	checkCosts(t, store, budget)
+	if !cached(t, store, client, "a") {
+		t.Error("a was evicted, want it kept as a hot key")
+	}
+	if cached(t, store, client, "b") {
+		t.Error("b is still cached, want it evicted")
+	}
+}
+
+// A fill makes room before it adds its entry, so it never evicts itself: with
+// a and b both hit since they were added, the scan clears a's bit and b's,
+// wraps to the tail and evicts a. c and b stay cached.
+func TestCachedStoreFillEvictsBeforeInsert(t *testing.T) {
+	client := newLiveClient(row("a", v32, 1), row("b", v32, 1), row("c", v32, 1))
+	store, budget := boundedStore(client, 2)
+	read(t, store, "a")
+	read(t, store, "b")
+	read(t, store, "a") // a hit: visited
+	read(t, store, "b") // b hit: visited
+
+	rec := read(t, store, "c")
+	if rec == nil || rec.Version != 1 || string(rec.Value) != v32 {
+		t.Fatalf("c = %+v, want version 1 with value v32", rec)
+	}
+	if st := store.Stats(); st.Evictions != 1 {
+		t.Errorf("Evictions = %d, want 1 (a)", st.Evictions)
+	}
+	checkCosts(t, store, budget)
+	if !cached(t, store, client, "c") {
+		t.Error("c was evicted, want it kept: a fill never evicts its own entry")
+	}
+	if !cached(t, store, client, "b") {
+		t.Error("b was evicted, want it kept: the scan only cleared its bit")
+	}
+	if cached(t, store, client, "a") { // last: this read evicts again
+		t.Error("a is still cached, want it evicted")
+	}
+}
+
+// A block never brings back an evicted key: the next read fetches it.
+func TestCachedStoreEvictedKeyIsNotReinsertedByBlock(t *testing.T) {
+	client := newLiveClient(row("a", v32, 1), row("b", v32, 1))
+	store, budget := boundedStore(client, 1)
+	read(t, store, "a")
+	read(t, store, "b") // evicts a
+	handle(t, store, versionedBlock(2, "a", "new", 2))
+	client.set("a", "new", 2)
+	checkCosts(t, store, budget)
+
+	before := client.readCount()
+	if rec := read(t, store, "a"); rec.Version != 2 {
+		t.Errorf("a version = %d, want 2", rec.Version)
+	}
+	if client.readCount() == before {
+		t.Error("a was served from the cache, want a query-service read")
+	}
+}
+
+// Eviction while a fill is in flight cannot touch the key being read, which
+// has no entry, and the fill caches its answer when it returns.
+func TestCachedStoreEvictionSparesFillInFlight(t *testing.T) {
+	client := newLiveClient(row("a", v32, 1), row("b", v32, 1), row("k", v32, 1))
+	store, budget := boundedStore(client, 2)
+	read(t, store, "a")
+	read(t, store, "b")
+
+	client.hold, client.started = make(chan struct{}), make(chan struct{}, 4)
+	got := make(chan *blocks.WriteRecord)
+	go func() {
+		rec, _ := snapshotGet(store, "k")
+		got <- rec
+	}()
+	waitStarted(t, client)
+
+	handle(t, store, versionedBlock(1, "b", v64, 2)) // b fits only alone
+	if st := store.Stats(); st.Evictions != 1 {
+		t.Errorf("evictions = %d, want 1 (a)", st.Evictions)
+	}
+
+	close(client.hold)
+	if rec := <-got; rec == nil || rec.Version != 1 {
+		t.Fatalf("k = %+v, want version 1", rec)
+	}
+	client.mu.Lock()
+	client.hold = nil
+	client.mu.Unlock()
+	if !cached(t, store, client, "k") {
+		t.Error("k is not cached after its fill")
+	}
+	checkCosts(t, store, budget)
+}
+
+// A block growing an entry past the shard's share removes it, and one growing
+// an entry to fill the share evicts the others.
+func TestCachedStoreUpdateGrowsPastShare(t *testing.T) {
+	client := newLiveClient(row("a", v32, 1), row("b", v32, 1))
+	store, budget := boundedStore(client, 2)
+	read(t, store, "a")
+	read(t, store, "b")
+
+	before := store.Stats()
+	handle(t, store, versionedBlock(1, "b", strings.Repeat("z", 24<<10), 2))
+	if st := store.Stats(); st.Evictions != before.Evictions+1 || st.Oversized != before.Oversized+1 || st.Updates != before.Updates {
+		t.Errorf("stats = %+v, want one more eviction and oversized, and no more updates than %+v", st, before)
+	}
+	if b := store.Stats().Bytes; b != costOf("a", v32) {
+		t.Errorf("Bytes = %d, want %d for a alone", b, costOf("a", v32))
+	}
+	checkCosts(t, store, budget)
+
+	read(t, store, "b") // b back at its small size: a and b fill the budget
+	read(t, store, "a") // a hit, so the eviction below passes over a to b
+	before = store.Stats()
+	handle(t, store, versionedBlock(2, "a", v64, 2)) // a fits only alone
+	if st := store.Stats(); st.Evictions != before.Evictions+1 {
+		t.Errorf("evictions = %d, want %d (b)", st.Evictions, before.Evictions+1)
+	}
+	checkCosts(t, store, budget)
+	if costs, _ := queryservice.CostSum(store); costs != costOf("a", v64) {
+		t.Errorf("costs = %d, want %d for a alone", costs, costOf("a", v64))
+	}
+	if !cached(t, store, client, "a") {
+		t.Error("a is not cached")
+	}
+}
+
+// Stats reads Bytes without the shard lock, so put must never let it pass the
+// budget, not even while a block write grows an entry and evicts for it.
+func TestCachedStoreBytesNeverOverBudget(t *testing.T) {
+	client := newLiveClient(row("a", v32, 1), row("b", v32, 1))
+	store, budget := boundedStore(client, 2)
+	big := strings.Repeat("z", 200)
+	var over atomic.Int64
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				if b := store.Stats().Bytes; b > budget {
+					over.Store(b)
+				}
+			}
+		}
+	}()
+	v := uint64(1)
+	for range 2000 {
+		read(t, store, "a")
+		read(t, store, "b")
+		v++
+		handle(t, store, versionedBlock(v, "a", big, v)) // a grows and evicts b
+		v++
+		handle(t, store, versionedBlock(v, "a", v32, v)) // a shrinks back
+	}
+	close(stop)
+	<-done
+	if b := over.Load(); b != 0 {
+		t.Errorf("Stats().Bytes = %d seen, want at most the %d byte budget", b, budget)
+	}
+}
+
+// An entry larger than the shard's share is returned to its readers but not
+// cached.
+func TestCachedStoreOversizedEntryIsServedNotCached(t *testing.T) {
+	big := strings.Repeat("c", 24<<10)
+	client := newLiveClient(row("code", big, 1))
+	store := queryservice.NewCachedStore(client, queryservice.WithShards(1), queryservice.WithMaxBytes(1<<10))
+	for range 2 {
+		if rec := read(t, store, "code"); string(rec.Value) != big {
+			t.Fatalf("code = %d bytes, want %d", len(rec.Value), len(big))
+		}
+	}
+	if got := client.readCount(); got != 2 {
+		t.Errorf("client reads = %d, want 2", got)
+	}
+	if st := store.Stats(); st.Bytes != 0 || st.Oversized != 2 {
+		t.Errorf("Bytes = %d, Oversized = %d, want 0 and 2", st.Bytes, st.Oversized)
+	}
+}
+
+// A block write is not a hit: it does not save the key from eviction.
+func TestCachedStoreBlockWriteIsNotAHit(t *testing.T) {
+	client := newLiveClient(row("a", v32, 1), row("b", v32, 1), row("c", v32, 1))
+	store, budget := boundedStore(client, 2)
+	read(t, store, "a")
+	read(t, store, "b")
+	for v := uint64(2); v <= 6; v++ {
+		handle(t, store, versionedBlock(v, "a", v32, v))
+	}
+	read(t, store, "c")
+	checkCosts(t, store, budget)
+	if !cached(t, store, client, "b") {
+		t.Error("b was evicted, want a evicted first")
+	}
+	if cached(t, store, client, "a") {
+		t.Error("a is still cached, want it evicted")
+	}
+}
+
+// A snapshot keeps the record it read after the cache evicts it.
+func TestCachedStoreMemoSurvivesEviction(t *testing.T) {
+	client := newLiveClient(row("a", v32, 1), row("b", v32, 1))
+	store, budget := boundedStore(client, 1)
+	first := mustSnapshot(t, store)
+	mustGet(t, first, "a")
+	read(t, store, "b") // evicts a
+	if st := store.Stats().Evictions; st != 1 {
+		t.Fatalf("Evictions = %d, want 1 (a evicted)", st)
+	}
+	checkCosts(t, store, budget)
+	client.set("a", v32, 2)
+	if rec := mustGet(t, first, "a"); rec.Version != 1 {
+		t.Errorf("a version = %d, want 1 from the snapshot", rec.Version)
+	}
+}
+
+// A conflicting block write changes neither the entry nor Bytes.
+func TestCachedStoreConflictLeavesEntry(t *testing.T) {
+	client := newLiveClient(row("a", "x", 1))
+	store, _ := boundedStore(client, 2)
+	read(t, store, "a")
+	before := store.Stats().Bytes
+	if err := store.Handle(context.Background(), versionedBlock(2, "a", "other", 1)); err == nil {
+		t.Fatal("Handle succeeded, want a conflict error")
+	}
+	if b := store.Stats().Bytes; b != before {
+		t.Errorf("Bytes = %d, want %d", b, before)
+	}
+	n := client.readCount()
+	if rec := read(t, store, "a"); string(rec.Value) != "x" || rec.Version != 1 || client.readCount() != n {
+		t.Errorf("a = %+v, want x at version 1 from the cache", rec)
+	}
+}
+
+// A budget too small for any entry caches nothing, and every read still
+// succeeds.
+func TestCachedStoreTinyBudgetCachesNothing(t *testing.T) {
+	client := newLiveClient(row("a", "1", 1), row("b", "2", 1))
+	store := queryservice.NewCachedStore(client, queryservice.WithMaxBytes(10))
+	for i := range 2 {
+		for _, k := range []string{"a", "b"} {
+			read(t, store, k)
+		}
+		if got := client.readCount(); got != 2*(i+1) {
+			t.Errorf("client reads = %d, want %d", got, 2*(i+1))
+		}
+	}
+	if b := store.Stats().Bytes; b != 0 {
+		t.Errorf("Bytes = %d, want 0", b)
+	}
+}
+
+// The budget is split across shards after all options apply, whatever their
+// order: a 200 KiB entry fits a quarter of 1 MiB, a 300 KiB one does not.
+func TestCachedStoreOptionOrder(t *testing.T) {
+	rows := []queryservice.Row{row("fits", strings.Repeat("f", 200<<10), 1), row("big", strings.Repeat("b", 300<<10), 1)}
+	var stats []queryservice.CacheStats
+	for _, opts := range [][]queryservice.CachedStoreOption{
+		{queryservice.WithMaxBytes(1 << 20), queryservice.WithShards(4)},
+		{queryservice.WithShards(4), queryservice.WithMaxBytes(1 << 20)},
+	} {
+		store := queryservice.NewCachedStore(newLiveClient(rows...), opts...)
+		for _, k := range []string{"fits", "big", "fits", "big"} {
+			read(t, store, k)
+		}
+		checkCosts(t, store, 1<<20)
+		stats = append(stats, store.Stats())
+	}
+	if stats[0] != stats[1] {
+		t.Errorf("stats differ by option order: %+v and %+v", stats[0], stats[1])
+	}
+	if st := stats[0]; st.Hits != 1 || st.Bytes <= 0 {
+		t.Errorf("stats = %+v, want fits cached and big not", st)
+	}
+}
+
+// slowClient takes its answer and then waits, as a network read would, so
+// that blocks land while fills are in flight.
+type slowClient struct{ *liveClient }
+
+func (c slowClient) GetRows(ctx context.Context, viewID, ns string, keys [][]byte) ([]queryservice.Row, error) {
+	rows, err := c.liveClient.GetRows(ctx, viewID, ns, keys)
+	time.Sleep(100 * time.Microsecond)
+	return rows, err
+}
+
+// Readers and one writer racing under a tight budget never leave a cached
+// entry that disagrees with the query service once every block is handled.
+// The writer updates the client before handing the store the block, as the
+// committer applies a write before notifying.
+func TestCachedStoreEvictionStress(t *testing.T) {
+	const keys, readers, reads, writes = 500, 8, 2000, 2000
+	key := func(i uint64) string { return fmt.Sprintf("k%03d", i) }
+	client := newLiveClient()
+	for i := range uint64(keys) {
+		client.set(key(i), "init", 1)
+	}
+	budget := 50 * costOf(key(0), strings.Repeat("x", 256))
+	store := queryservice.NewCachedStore(slowClient{client}, queryservice.WithShards(4), queryservice.WithMaxBytes(budget))
+	clientRow := func(k string) queryservice.Row {
+		client.mu.Lock()
+		defer client.mu.Unlock()
+		return client.rows[k]
+	}
+
+	var wg sync.WaitGroup
+	for r := range uint64(readers) {
+		wg.Go(func() {
+			zipf := rand.NewZipf(rand.New(rand.NewPCG(1, r)), 1.2, 1, keys-1) //nolint:gosec // Fixed seeds for a reproducible workload.
+			for n := range reads {
+				k := key(zipf.Uint64())
+				rec, err := snapshotGet(store, k)
+				if err != nil {
+					t.Errorf("Get %s: %v", k, err)
+					return
+				}
+				// The client moves first, so a read is never ahead of it.
+				if rec == nil || rec.Version > clientRow(k).Version {
+					t.Errorf("Get %s = %+v, want a record no newer than the client's", k, rec)
+					return
+				}
+				if n%100 == 0 {
+					store.Stats()
+				}
+			}
+		})
+	}
+	wg.Go(func() {
+		rng := rand.New(rand.NewPCG(2, 0)) //nolint:gosec // Fixed seed for a reproducible workload.
+		zipf := rand.NewZipf(rng, 1.2, 1, keys-1)
+		for n := range uint64(writes) {
+			k := key(zipf.Uint64())
+			v := clientRow(k).Version + 1
+			b := writeBlock(n+1, blocks.StatusCommitted, k)
+			if n%10 == 9 {
+				client.set(k, "new", v) // writeBlock's value
+			} else {
+				value := strings.Repeat(string(rune('a'+n%26)), 1+rng.IntN(512))
+				client.set(k, value, v)
+				b = versionedBlock(n+1, k, value, v)
+			}
+			if err := store.Handle(context.Background(), b); err != nil {
+				t.Errorf("Handle block %d: %v", n+1, err)
+				return
+			}
+			time.Sleep(20 * time.Microsecond) // let readers run between blocks
+		}
+	})
+	wg.Wait()
+
+	for i := range uint64(keys) {
+		k := key(i)
+		rec, want := read(t, store, k), clientRow(k)
+		if rec == nil || rec.Version != want.Version || string(rec.Value) != string(want.Value) {
+			t.Errorf("Get %s = %+v, want version %d value %q", k, rec, want.Version, want.Value)
+		}
+	}
+	if c := store.Stats().Conflicts; c != 0 {
+		t.Errorf("Conflicts = %d, want 0", c)
+	}
+	checkCosts(t, store, budget)
 }
