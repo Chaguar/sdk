@@ -152,18 +152,23 @@ fabric-x-samples repo. It leans heavily on the code of this SDK.
 
 Contributions are welcome. Please read [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) before opening a pull request.
 
-Run the same static analysis and dependency vulnerability checks as CI:
+Run the same checks as CI:
 
 ```sh
 make checks
 make vulncheck
+make tidy
 ```
 
 `make checks` checks formatting, runs `go vet`, verifies license headers, and runs
 the standard `golangci-lint` linters plus `gosec`. `make vulncheck` uses
-`govulncheck` to report known vulnerabilities reachable from the SDK. Both tools
-are versioned in `go.mod` and run through `go tool`; no separate installation is
-needed. Vulnerability checks need access to the Go vulnerability database.
+`govulncheck` to report known vulnerabilities reachable from the SDK; it needs
+access to the Go vulnerability database. `make tidy` runs `go mod tidy` in the
+root and `tools` modules, and CI fails if that changes any `go.mod` or `go.sum`.
+
+The linters and `govulncheck` are pinned in `tools/go.mod`, which keeps them out
+of the SDK's dependency graph. The make targets run them with
+`go tool -modfile=tools/go.mod`, so you don't need to install them.
 
 Fix new findings before submitting a change. If a finding is intentionally
 accepted, use a narrow `//nolint:<linter>` comment with a justification rather

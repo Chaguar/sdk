@@ -30,9 +30,20 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
 
       - name: Checks
         run: make checks
+
+      - name: Check go mod tidy
+        run: |
+          make tidy
+          git diff --exit-code || {
+            echo "Please run 'make tidy' and commit the changes";
+            exit 1;
+          }
 
       - name: Vulnerability check
         run: make vulncheck
@@ -58,7 +69,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
 
       - name: Extract committer crypto
         run: make init-x
@@ -85,7 +96,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
 
       - name: Start fablo network
         run: make start-fablo
