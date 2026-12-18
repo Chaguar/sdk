@@ -13,7 +13,6 @@ import (
 	"maps"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
 	sdk "github.com/hyperledger/fabric-x-sdk"
@@ -300,15 +299,7 @@ func (r *stateRun) submit(t *testing.T, rws blocks.ReadWriteSet) blocks.Transact
 		t.Fatalf("Submit: %v", err)
 	}
 
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		if tx := r.s.capture.findTx(inv.TxID); tx != nil {
-			return *tx
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	t.Fatalf("timed out waiting for tx %s", inv.TxID)
-	return blocks.Transaction{}
+	return r.s.waitForTx(t, inv.TxID)
 }
 
 // checkLatest checks every key of the case on a fresh snapshot of every backend.
