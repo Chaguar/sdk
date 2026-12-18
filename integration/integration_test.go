@@ -100,16 +100,16 @@ func TestFabricTestTwoTransactions(t *testing.T) {
 type captureHandler struct {
 	mu     sync.Mutex
 	blocks []blocks.Block
-	// relay, if set, gets each block before it is recorded, so a test that
-	// has found a transaction knows relay has seen its block.
-	relay blocks.BlockHandler
+	// relays, if set, each get every block, in order, before it is recorded, so a
+	// test that has found a transaction knows every relay has seen its block.
+	relays []blocks.BlockHandler
 }
 
 func (h *captureHandler) Handle(ctx context.Context, b blocks.Block) error {
 	h.mu.Lock()
-	relay := h.relay
+	relays := h.relays
 	h.mu.Unlock()
-	if relay != nil {
+	for _, relay := range relays {
 		if err := relay.Handle(ctx, b); err != nil {
 			return err
 		}
@@ -120,10 +120,11 @@ func (h *captureHandler) Handle(ctx context.Context, b blocks.Block) error {
 	return nil
 }
 
-// setRelay sets the handler that gets each block before it is recorded.
-func (h *captureHandler) setRelay(relay blocks.BlockHandler) {
+// setRelay sets the handlers that each get every block before it is
+// recorded. Calling it with no arguments clears the relays.
+func (h *captureHandler) setRelay(relays ...blocks.BlockHandler) {
 	h.mu.Lock()
-	h.relay = relay
+	h.relays = relays
 	h.mu.Unlock()
 }
 

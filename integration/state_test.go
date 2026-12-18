@@ -38,6 +38,7 @@ func testState(t *testing.T, s *testSetup) {
 	}
 
 	var backends []kvsBackend
+	var cachedTiny *queryservice.CachedStore
 	if s.queryService.Address != "" {
 		client, err := queryservice.NewGRPCClient(s.queryService, 1)
 		if err != nil {
@@ -54,17 +55,60 @@ func testState(t *testing.T, s *testSetup) {
 			t.Fatalf("query service client: %v", err)
 		}
 		cached := queryservice.NewCachedStore(cachedClient)
-		s.capture.setRelay(cached)
-		t.Cleanup(func() {
-			s.capture.setRelay(nil)
-			cached.Close() //nolint:errcheck,gosec // Best-effort test cleanup.
-		})
 		backends = append(backends, kvsBackend{"queryservice-cached", cached})
+
+		// The budget fits about two entries, so the cache evicts throughout the cases.
+		tinyClient, err := queryservice.NewGRPCClient(s.queryService, 1)
+		if err != nil {
+			t.Fatalf("query service client: %v", err)
+		}
+		cachedTiny = queryservice.NewCachedStore(tinyClient, queryservice.WithShards(1), queryservice.WithMaxBytes(1<<10))
+		backends = append(backends, kvsBackend{"queryservice-cached-tiny", cachedTiny})
+
+		s.capture.setRelay(cached, cachedTiny)
+		t.Cleanup(func() {
+			s.capture.setRelay()
+			cached.Close()     //nolint:errcheck,gosec // Best-effort test cleanup.
+			cachedTiny.Close() //nolint:errcheck,gosec // Best-effort test cleanup.
+		})
 	}
 	backends = append(backends, kvsBackend{"sqlite", s.localDB})
 
 	for _, tc := range stateCases {
 		t.Run(tc.name, func(t *testing.T) { runStateCase(t, s, backends, tc) })
+	}
+
+	// A dedicated check, not a tally over whichever cases -run selected: with
+	// only one small case picked, the budget may never see enough keys to
+	// evict anything, which would fail the tally for a reason that has
+	// nothing to do with eviction being broken.
+	if cachedTiny != nil {
+		t.Run("TinyBudgetEvicts", func(t *testing.T) { checkTinyBudgetEvicts(t, s, cachedTiny) })
+	}
+}
+
+// checkTinyBudgetEvicts reads fresh, never-written keys through a snapshot of
+// cachedTiny until its 1 KiB budget must have evicted something, then checks
+// that it did. The keys are never-written so this needs no committed state of
+// its own, and a random prefix, like the cases use, keeps it independent of
+// anything they cached.
+func checkTinyBudgetEvicts(t *testing.T, s *testSetup, cachedTiny *queryservice.CachedStore) {
+	t.Helper()
+	before := cachedTiny.Stats().Evictions
+	snap, err := cachedTiny.Snapshot(t.Context())
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+	defer snap.Close() //nolint:errcheck,gosec // Best-effort test cleanup.
+
+	prefix := t.Name() + "/" + rand.Text() + "/"
+	for i := range 6 { // well past the two or so entries the 1 KiB budget holds
+		if _, err := snap.Get(s.namespace, fmt.Sprintf("%sk%d", prefix, i)); err != nil {
+			t.Fatalf("Get: %v", err)
+		}
+	}
+	if after := cachedTiny.Stats().Evictions; after <= before {
+		t.Errorf("Evictions = %d after %d, want it to have gone up", after, before)
 	}
 }
 
