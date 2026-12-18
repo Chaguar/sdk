@@ -24,7 +24,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	"github.com/hyperledger/fabric-x-sdk/network/fabric"
+	"github.com/Chaguar/sdk/network/fabric"
 )
 
 func dial(t *testing.T, port int) *grpc.ClientConn {
@@ -37,7 +37,7 @@ func dial(t *testing.T, port int) *grpc.ClientConn {
 	return conn
 }
 
-// sidecarInfo asks the peer for chain info the Fabric-X way.
+// sidecarInfo asks the peer for chain info the Chaguar way.
 func sidecarInfo(t *testing.T, n *Network) *common.BlockchainInfo {
 	t.Helper()
 	info, err := committerpb.NewSidecarServiceClient(dial(t, n.PeerPort)).GetBlockchainInfo(t.Context(), &emptypb.Empty{})
@@ -103,7 +103,7 @@ func freePort(t *testing.T) int {
 // restart runs a network on a stored db up to block 3, with a transaction in
 // block 1, stops it and starts a new one on the same db and ports. It returns
 // the new network and the chain info the old one reported last.
-func restart(t *testing.T, networkType string) (*Network, *common.BlockchainInfo) {
+func restart(t *testing.T, platform Platform) (*Network, *common.BlockchainInfo) {
 	t.Helper()
 	cfg := Config{
 		OrdererPort: freePort(t),
@@ -111,7 +111,7 @@ func restart(t *testing.T, networkType string) (*Network, *common.BlockchainInfo
 		DB:          filepath.Join(t.TempDir(), "state.db"),
 	}
 
-	a, err := Start(t.Context(), networkType, cfg)
+	a, err := Start(t.Context(), platform, cfg)
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -127,7 +127,7 @@ func restart(t *testing.T, networkType string) (*Network, *common.BlockchainInfo
 	info := qsccInfo(t, a)
 	a.Stop()
 
-	b, err := Start(t.Context(), networkType, cfg)
+	b, err := Start(t.Context(), platform, cfg)
 	if err != nil {
 		t.Fatalf("restart: %v", err)
 	}
@@ -140,9 +140,9 @@ func sameInfo(a, b *common.BlockchainInfo) bool {
 }
 
 func TestRestart_ContinuesChainAndState(t *testing.T) {
-	for _, networkType := range networkTypes {
-		t.Run(networkType, func(t *testing.T) {
-			n, before := restart(t, networkType)
+	for _, platform := range platforms {
+		t.Run(platform.String(), func(t *testing.T) {
+			n, before := restart(t, platform)
 			if before.Height != 4 {
 				t.Fatalf("height before restart: got %d, want 4", before.Height)
 			}
@@ -152,8 +152,8 @@ func TestRestart_ContinuesChainAndState(t *testing.T) {
 			if got := sidecarInfo(t, n); !sameInfo(got, before) {
 				t.Errorf("GetBlockchainInfo after restart: got %v, want %v", got, before)
 			}
-			// The test transaction is in Fabric-X format; classic Fabric skips it.
-			if networkType == "fabric-x" {
+			// The test transaction is in Chaguar format; classic Fabric skips it.
+			if platform == Chaguar {
 				if w, err := n.ledger.db.Get("basic", "k"); err != nil || w == nil || w.TxID != "a" {
 					t.Errorf("world state after restart: got %+v, %v; want the write of tx a", w, err)
 				}
@@ -169,7 +169,7 @@ func TestRestart_ContinuesChainAndState(t *testing.T) {
 }
 
 func TestRestart_Deliver(t *testing.T) {
-	n, _ := restart(t, "fabric-x")
+	n, _ := restart(t, Chaguar)
 	newest := openDeliver(t, n, &orderer.SeekPosition{Type: &orderer.SeekPosition_Newest{Newest: &orderer.SeekNewest{}}})
 	if err := n.CutBlock(t.Context()); err != nil {
 		t.Fatal(err)
@@ -195,7 +195,7 @@ func TestRestart_Deliver(t *testing.T) {
 // Revert can go back before the restart point: the db holds every block's
 // header, so the next block chains onto the right one.
 func TestRestart_Revert(t *testing.T) {
-	n, before := restart(t, "fabric-x")
+	n, before := restart(t, Chaguar)
 	for range 2 {
 		if err := n.CutBlock(t.Context()); err != nil {
 			t.Fatal(err)

@@ -15,8 +15,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/state"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/state"
 )
 
 // DefaultShards is the number of independently locked parts of the cache,
@@ -42,7 +42,7 @@ const DefaultFillTimeout = 30 * time.Second
 // nothing validates: serve those from Store, which reads through a view.
 //
 // Committed blocks keep the cache current. When a write carries the version
-// the committer gave it, as writes from the Fabric-X notification stream do,
+// the committer gave it, as writes from the Chaguar notification stream do,
 // a cached key takes the new value if the version is higher than the one it
 // holds. A write without a version, as from the deliver service, removes the
 // key, and the next read fetches it again. A block never adds a key to the
@@ -73,7 +73,7 @@ const DefaultFillTimeout = 30 * time.Second
 // including keys that were never written. Do not use it where untrusted
 // callers choose the keys read.
 //
-// Records never have IsDelete set. Under Fabric-X a deleted key keeps its row
+// Records never have IsDelete set. Under Chaguar a deleted key keeps its row
 // and its version with an empty value, and a read of it must report that
 // version.
 type CachedStore struct {

@@ -77,7 +77,7 @@ func TestSignerSignProducesVerifiableLowSSignature(t *testing.T) {
 		t.Fatalf("SignerFromMSP() error = %v", err)
 	}
 
-	message := []byte("fabric-x identity signing test")
+	message := []byte("chaguar identity signing test")
 	signature, err := signer.Sign(message)
 	if err != nil {
 		t.Fatalf("Sign() error = %v", err)
@@ -116,7 +116,7 @@ func TestSignerSignProducesVerifiableLowSSignature(t *testing.T) {
 	}
 }
 
-func TestSignerSerializeWireCompatibleWithFabricXIdentity(t *testing.T) {
+func TestSignerSerializeWireCompatibleWithChaguarIdentity(t *testing.T) {
 	_, keyPEM, certPEM := newTestECDSAIdentity(t)
 	dir := writeTestMSP(t, "identity_sk", keyPEM, certPEM)
 	signer, err := SignerFromMSP(dir, "Org1MSP")
@@ -131,13 +131,13 @@ func TestSignerSerializeWireCompatibleWithFabricXIdentity(t *testing.T) {
 
 	var identity msppb.Identity
 	if err := proto.Unmarshal(serialized, &identity); err != nil {
-		t.Fatalf("unmarshal fabric-x identity: %v", err)
+		t.Fatalf("unmarshal chaguar identity: %v", err)
 	}
 	if identity.GetMspId() != "Org1MSP" {
 		t.Fatalf("MspId = %q, want %q", identity.GetMspId(), "Org1MSP")
 	}
 	if !bytes.Equal(identity.GetCertificate(), certPEM) {
-		t.Fatal("fabric-x identity does not contain the sign certificate")
+		t.Fatal("chaguar identity does not contain the sign certificate")
 	}
 }
 

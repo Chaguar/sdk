@@ -4,7 +4,7 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-package fabricx
+package chaguar
 
 import (
 	"fmt"
@@ -13,18 +13,18 @@ import (
 	"github.com/Chaguar/common/api/applicationpb"
 	"github.com/Chaguar/common/api/committerpb"
 	"github.com/Chaguar/common/protoutil"
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
 	"google.golang.org/protobuf/proto"
 )
 
-// NewBlockParser returns a BlockParser that decodes Fabric-X blocks.
+// NewBlockParser returns a BlockParser that decodes Chaguar blocks.
 func NewBlockParser(log sdk.Logger) BlockParser {
 	return BlockParser{log: log}
 }
 
-// BlockParser decodes raw Fabric-X block envelopes into the SDK's Block representation.
+// BlockParser decodes raw Chaguar block envelopes into the SDK's Block representation.
 type BlockParser struct {
 	log sdk.Logger
 }

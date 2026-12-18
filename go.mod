@@ -1,4 +1,4 @@
-module github.com/hyperledger/fabric-x-sdk
+module github.com/Chaguar/sdk
 
 go 1.27.5
 

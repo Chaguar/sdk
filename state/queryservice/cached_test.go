@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/state"
-	"github.com/hyperledger/fabric-x-sdk/state/queryservice"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/state"
+	"github.com/Chaguar/sdk/state/queryservice"
 )
 
 // liveClient is a concurrency-safe fake whose rows can change between reads.
@@ -149,7 +149,7 @@ func TestCachedStoreCachesReadsWithoutView(t *testing.T) {
 	}
 }
 
-// A deleted key under Fabric-X keeps its row: an empty value at a version. It
+// A deleted key under Chaguar keeps its row: an empty value at a version. It
 // must read as present, with that version, and never as a delete.
 func TestCachedStoreEmptyValueIsPresent(t *testing.T) {
 	client := newLiveClient(queryservice.Row{Key: []byte("zeroed"), Version: 4})

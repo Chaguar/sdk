@@ -15,7 +15,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// buildEnvelope constructs a minimal Fabric-X Envelope whose payload contains tx,
+// buildEnvelope constructs a minimal Chaguar Envelope whose payload contains tx,
 // with the given channel header type (defaults to HeaderType_MESSAGE via headerType).
 func buildEnvelope(t *testing.T, txID string, headerType common.HeaderType, tx *applicationpb.Tx) *common.Envelope {
 	t.Helper()

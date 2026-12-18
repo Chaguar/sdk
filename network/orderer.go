@@ -15,9 +15,9 @@ import (
 	"sync"
 	"time"
 
+	sdk "github.com/Chaguar/sdk"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric-protos-go-apiv2/orderer"
-	sdk "github.com/hyperledger/fabric-x-sdk"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
@@ -69,7 +69,7 @@ func NewOrderer(ctx context.Context, c OrdererConf, logger sdk.Logger) (*Orderer
 	}, nil
 }
 
-// Orderer is a Fabric or Fabric-X orderer with persistent stream support.
+// Orderer is a Fabric or Chaguar orderer with persistent stream support.
 type Orderer struct {
 	ctx    context.Context
 	conn   *grpc.ClientConn

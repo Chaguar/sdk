@@ -22,7 +22,7 @@ func NewProcessor(parser BlockParser, handlers []BlockHandler) *Processor {
 }
 
 // BlockParser converts a raw Fabric envelope into a parsed Block.
-// Use blocks/fabric.NewBlockParser or blocks/fabricx.NewBlockParser depending on the network type.
+// Use blocks/fabric.NewBlockParser or blocks/chaguar.NewBlockParser depending on the network type.
 type BlockParser interface {
 	Parse(*common.Block) (Block, error)
 }

@@ -7,8 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package fabric
 
 import (
+	"github.com/Chaguar/sdk/blocks"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
 )
 
 // StatusFromValidationCode maps a classic-Fabric TxValidationCode onto the
