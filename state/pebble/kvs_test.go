@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	sdk "github.com/hyperledger/fabric-x-sdk"
+	sdk "github.com/Chaguar/sdk"
 )
 
 // update is a test-only entry point into commitBlock for a raw batch of

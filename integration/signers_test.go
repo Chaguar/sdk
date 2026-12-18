@@ -16,12 +16,12 @@ import (
 	"strings"
 	"testing"
 
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/endorsement"
+	echag "github.com/Chaguar/sdk/endorsement/chaguar"
+	"github.com/Chaguar/sdk/identity"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/endorsement"
-	efabx "github.com/hyperledger/fabric-x-sdk/endorsement/fabricx"
-	"github.com/hyperledger/fabric-x-sdk/identity"
 )
 
 // The tests in this file only make sense against the real committer: the
@@ -34,7 +34,7 @@ var peerOrg0Users = path.Join("..", "testdata", "crypto", "peerOrganizations", "
 // peer-org-0's known_certs, so it can also be referenced by its hash.
 var clientUserMSP = path.Join(peerOrg0Users, "client@peer-org-0.com", "msp")
 
-// mldsaUserMSP is the ML-DSA identity that `make init-x` adds to peer-org-0
+// mldsaUserMSP is the ML-DSA identity that `make init-chaguar` adds to peer-org-0
 // (see testdata/cryptogen-mldsa.yaml). It is not in the genesis block's
 // known_certs, so it can only be sent as a full certificate.
 var mldsaUserMSP = path.Join(peerOrg0Users, "mldsa@peer-org-0.com", "msp")
@@ -116,11 +116,11 @@ type signedTx struct {
 // endorsed by signer alone.
 func (s *testSetup) endorseAs(t *testing.T, signer sdk.Signer, key string) signedTx {
 	t.Helper()
-	inv, err := efabx.NewInvocationBuilder(signer).NewInvocation(s.channel, s.namespace, "1.0", 0, [][]byte{[]byte("invoke")})
+	inv, err := echag.NewInvocationBuilder(signer).NewInvocation(s.channel, s.namespace, "1.0", 0, [][]byte{[]byte("invoke")})
 	if err != nil {
 		t.Fatalf("NewInvocation: %v", err)
 	}
-	resp, err := efabx.NewEndorsementBuilder(signer).Endorse(inv, endorsement.Success(blocks.ReadWriteSet{
+	resp, err := echag.NewEndorsementBuilder(signer).Endorse(inv, endorsement.Success(blocks.ReadWriteSet{
 		Writes: []blocks.KVWrite{{Key: key, Value: []byte("v")}},
 	}, "", nil, nil))
 	if err != nil {
@@ -184,7 +184,7 @@ func signcertDER(t *testing.T, mspDir string) []byte {
 	t.Helper()
 	certs, err := filepath.Glob(filepath.Join(mspDir, "signcerts", "*.pem"))
 	if err != nil || len(certs) != 1 {
-		t.Fatalf("expected one signcert in %s (rerun make init-x): %v %v", mspDir, certs, err)
+		t.Fatalf("expected one signcert in %s (rerun make init-chaguar): %v %v", mspDir, certs, err)
 	}
 	certPEM, err := os.ReadFile(certs[0])
 	if err != nil {

@@ -12,9 +12,9 @@ import (
 	"sync"
 	"testing"
 
-	sdk "github.com/hyperledger/fabric-x-sdk"
+	sdk "github.com/Chaguar/sdk"
 
-	"github.com/hyperledger/fabric-x-sdk/blocks"
+	"github.com/Chaguar/sdk/blocks"
 )
 
 // countPrefix returns how many keys the store holds under prefix.

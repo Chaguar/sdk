@@ -1,7 +1,7 @@
-# Configuration for the fxconfig tool used by `make start-x` to administer
+# Configuration for the fxconfig tool used by `make start-chaguar` to administer
 # namespaces on the test committer.
 #
-# Paths are absolute inside the fabric-x-tools container: `make start-x` mounts
+# Paths are absolute inside the chaguar-tools container: `make start-chaguar` mounts
 # testdata/crypto at /crypto and runs fxconfig in the committer's network
 # namespace, so the services are reachable on localhost and the server cert
 # SANs (which include "localhost") match.

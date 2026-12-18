@@ -18,7 +18,7 @@ import (
 )
 
 func TestRevert_NextBlockReusesNumber(t *testing.T) {
-	n, err := Start(t.Context(), "fabric-x", Config{})
+	n, err := Start(t.Context(), Chaguar, Config{})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -55,7 +55,7 @@ func TestRevert_NextBlockReusesNumber(t *testing.T) {
 // A different transaction can take a reverted block's number, and the world
 // state no longer holds the reverted block's writes.
 func TestRevert_ReplacesBlockWithDifferentTx(t *testing.T) {
-	n, err := Start(t.Context(), "fabric-x", Config{})
+	n, err := Start(t.Context(), Chaguar, Config{})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}

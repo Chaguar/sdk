@@ -16,11 +16,11 @@ import (
 	"sync"
 	"sync/atomic"
 
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks"
+	"github.com/Chaguar/sdk/state"
 	pebbledb "github.com/cockroachdb/pebble/v2"
 	"github.com/cockroachdb/pebble/v2/bloom"
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
-	"github.com/hyperledger/fabric-x-sdk/state"
 )
 
 // KVS is a persistent, MVCC key-value store that implements the
@@ -348,7 +348,7 @@ func (p *KVS) commitBlock(blockNum uint64, updates []keyValueVersion) error {
 	// nextVersion holds the version to assign to the *next* write of each key
 	// within this batch, so successive writes to the same key in one block get
 	// consecutive versions and the last one ends up with the highest. That is
-	// what the committer's worldstate holds, which the fabric-x MVCC read-set is
+	// what the committer's worldstate holds, which the chaguar MVCC read-set is
 	// validated against.
 	nextVersion := make(map[string]uint64, len(updates))
 

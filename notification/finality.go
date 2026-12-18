@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	sdk "github.com/hyperledger/fabric-x-sdk"
+	sdk "github.com/Chaguar/sdk"
 )
 
 // FinalityProvider subscribes to transaction finality events.
@@ -46,7 +46,7 @@ type FinalityProvider interface {
 // status that became final while the stream was down is delivered rather than
 // waited on until the caller's context expires. Implementations should report a
 // not-yet-final transaction with StatusUnknown (or omit it). It is satisfied by
-// network/fabricx.Peer.
+// network/chaguar.Peer.
 type StatusQuerier interface {
 	GetTransactionStatus(ctx context.Context, txIDs []string) ([]TxStatusEvent, error)
 }

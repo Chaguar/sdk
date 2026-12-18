@@ -6,11 +6,11 @@ SPDX-License-Identifier: Apache-2.0
 
 syntax = "proto3";
 
-option go_package = "github.com/hyperledger/fabric-x-sdk/api/metadatapb";
+option go_package = "github.com/Chaguar/sdk/api/metadatapb";
 
 package metadatapb;
 
-// Metadata is the SDK-defined content of a Fabric-X transaction, stored
+// Metadata is the SDK-defined content of a Chaguar transaction, stored
 // marshaled in Tx.metadata[0]. The rest of Tx.metadata is left for other
 // consumers.
 message Metadata {

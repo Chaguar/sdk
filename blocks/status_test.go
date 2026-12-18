@@ -9,7 +9,7 @@ package blocks_test
 import (
 	"testing"
 
-	"github.com/hyperledger/fabric-x-sdk/blocks"
+	"github.com/Chaguar/sdk/blocks"
 )
 
 func TestStatus_String(t *testing.T) {

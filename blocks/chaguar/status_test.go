@@ -4,13 +4,13 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-package fabricx
+package chaguar
 
 import (
 	"testing"
 
 	"github.com/Chaguar/common/api/committerpb"
-	"github.com/hyperledger/fabric-x-sdk/blocks"
+	"github.com/Chaguar/sdk/blocks"
 )
 
 // TestCodesByStatus_RoundTrips pins CodesByStatus's contract: every code it returns must

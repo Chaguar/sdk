@@ -4,7 +4,7 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-// Package queryservice reads world state from the Fabric-X committer's query
+// Package queryservice reads world state from the Chaguar committer's query
 // service, so an application can do without a local copy of the state.
 package queryservice
 
@@ -17,7 +17,7 @@ import (
 
 	"github.com/Chaguar/common/api/committerpb"
 
-	"github.com/hyperledger/fabric-x-sdk/network"
+	"github.com/Chaguar/sdk/network"
 )
 
 // Row is one committed key, with its value and MVCC version.

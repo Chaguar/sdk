@@ -13,12 +13,12 @@ import (
 	"github.com/Chaguar/common/api/committerpb"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 
-	sdk "github.com/hyperledger/fabric-x-sdk"
-	"github.com/hyperledger/fabric-x-sdk/blocks/fabricx"
-	"github.com/hyperledger/fabric-x-sdk/state"
+	sdk "github.com/Chaguar/sdk"
+	"github.com/Chaguar/sdk/blocks/chaguar"
+	"github.com/Chaguar/sdk/state"
 )
 
-// newTestLedger builds a fabric-x ledger backed by an in-memory database.
+// newTestLedger builds a chaguar ledger backed by an in-memory database.
 func newTestLedger(t *testing.T) *ledger {
 	t.Helper()
 	db, err := state.NewRevertibleDB("mychannel", ":memory:")
@@ -26,7 +26,7 @@ func newTestLedger(t *testing.T) *ledger {
 		t.Fatalf("create db: %v", err)
 	}
 	logger := sdk.NewStdLogger("fabrictest")
-	l, err := newLedger(t.Context(), db, fabricx.NewBlockParser(logger), fabricx.NewMVCCValidator(db, logger))
+	l, err := newLedger(t.Context(), db, chaguar.NewBlockParser(logger), chaguar.NewMVCCValidator(db, logger))
 	if err != nil {
 		t.Fatalf("newLedger: %v", err)
 	}
