@@ -272,7 +272,7 @@ func (s *Synchronizer) Live() error {
 		return errSynchronizerStopped
 	case stateRetrying:
 		if syncErr != nil {
-			return fmt.Errorf("%w: %v", errSynchronizerRetrying, syncErr)
+			return fmt.Errorf("%w: %w", errSynchronizerRetrying, syncErr)
 		}
 		return errSynchronizerRetrying
 	default:
@@ -299,7 +299,7 @@ func (s *Synchronizer) Ready() error {
 		return errSynchronizerNotReady
 	case stateRetrying:
 		if syncErr != nil {
-			return fmt.Errorf("%w: %v", errSynchronizerRetrying, syncErr)
+			return fmt.Errorf("%w: %w", errSynchronizerRetrying, syncErr)
 		}
 		return errSynchronizerRetrying
 	case stateReady:

@@ -8,6 +8,7 @@ package chaguar
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -125,7 +126,7 @@ func notificationReceiveLoop(ctx context.Context, stream committerpb.SidecarServ
 	for {
 		res, err := stream.Recv()
 		if err != nil {
-			if err == io.EOF || ctx.Err() != nil {
+			if errors.Is(err, io.EOF) || ctx.Err() != nil {
 				return nil
 			}
 			return fmt.Errorf("recv: %w", err)
@@ -151,7 +152,7 @@ func (p *Peer) StreamAllTransactions(ctx context.Context, req *notification.Stre
 	for {
 		batch, err := stream.Recv()
 		if err != nil {
-			if err == io.EOF || ctx.Err() != nil {
+			if errors.Is(err, io.EOF) || ctx.Err() != nil {
 				return nil
 			}
 			return fmt.Errorf("recv: %w", err)

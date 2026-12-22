@@ -8,6 +8,7 @@ package fabrictest
 
 import (
 	"context"
+	"errors"
 	"io"
 	"time"
 
@@ -58,7 +59,7 @@ func (o *testOrderer) stop() {
 func (o *testOrderer) Broadcast(stream orderer.AtomicBroadcast_BroadcastServer) error {
 	for {
 		env, err := stream.Recv()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			return nil
 		}
 		if err != nil {
