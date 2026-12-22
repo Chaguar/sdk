@@ -563,11 +563,15 @@ func TestSynchronizer_Live(t *testing.T) {
 	t.Run("retrying with lastSyncErr wraps the error", func(t *testing.T) {
 		s := createTestSynchronizer(t)
 		s.setState(stateRetrying)
-		s.setLastSyncErr(errors.New("specific error"))
+		cause := errors.New("specific error")
+		s.setLastSyncErr(cause)
 
 		err := s.Live()
 		if !errors.Is(err, errSynchronizerRetrying) {
 			t.Errorf("expected errSynchronizerRetrying, got %v", err)
+		}
+		if !errors.Is(err, cause) {
+			t.Errorf("expected the last sync error to be wrapped, got %v", err)
 		}
 		if err.Error() != "retrying after error: specific error" {
 			t.Errorf("unexpected error message: %v", err)
@@ -628,11 +632,15 @@ func TestSynchronizer_Ready(t *testing.T) {
 	t.Run("retrying with lastSyncErr wraps the error", func(t *testing.T) {
 		s := createTestSynchronizer(t)
 		s.setState(stateRetrying)
-		s.setLastSyncErr(errors.New("specific error"))
+		cause := errors.New("specific error")
+		s.setLastSyncErr(cause)
 
 		err := s.Ready()
 		if !errors.Is(err, errSynchronizerRetrying) {
 			t.Errorf("expected errSynchronizerRetrying, got %v", err)
+		}
+		if !errors.Is(err, cause) {
+			t.Errorf("expected the last sync error to be wrapped, got %v", err)
 		}
 		if err.Error() != "retrying after error: specific error" {
 			t.Errorf("unexpected error message: %v", err)

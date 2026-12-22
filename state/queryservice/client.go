@@ -143,8 +143,10 @@ func (c *GRPCClient) EndView(ctx context.Context, viewID string) error {
 // clientFor returns the client that opened the view, or the next one if there
 // is no view.
 func (c *GRPCClient) clientFor(viewID string) committerpb.QueryServiceClient {
-	if client, ok := c.views.Load(viewID); ok {
-		return client.(committerpb.QueryServiceClient)
+	if v, ok := c.views.Load(viewID); ok {
+		if client, ok := v.(committerpb.QueryServiceClient); ok {
+			return client
+		}
 	}
 	return c.pick()
 }

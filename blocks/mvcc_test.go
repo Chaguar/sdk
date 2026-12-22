@@ -25,10 +25,13 @@ func (m mockDB) Get(namespace, key string) (*WriteRecord, error) {
 	return rec, nil
 }
 
+// errDBFailed is the error errDB returns.
+var errDBFailed = errors.New("db error")
+
 type errDB struct{}
 
 func (errDB) Get(_, _ string) (*WriteRecord, error) {
-	return nil, errors.New("db error")
+	return nil, errDBFailed
 }
 
 func newValidator(db RecordGetter, monotonic bool) *MVCCValidator {
@@ -393,6 +396,18 @@ func TestMVCCValidatorCodesAndTxFilter(t *testing.T) {
 			t.Errorf("txFilter[0]: got %d, want %d", got, want)
 		}
 	})
+}
+
+// TestMVCCValidatorWrapsDBError: a RecordGetter error must stay matchable
+// with errors.Is through Validate.
+func TestMVCCValidatorWrapsDBError(t *testing.T) {
+	const ns = "ns"
+	v := newValidator(errDB{}, false)
+	block := singleTxBlock(ns, 1, []KVRead{{Key: "k", Version: &Version{BlockNum: 1}}})
+	_, err := v.Validate(block)
+	if !errors.Is(err, errDBFailed) {
+		t.Fatalf("expected the RecordGetter error to be wrapped, got %v", err)
+	}
 }
 
 // TestMVCCValidatorCrossBlockStaleRead: a key written for the first time in

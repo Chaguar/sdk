@@ -131,7 +131,7 @@ func (l *MVCCValidator) checkNs(ns string, reads []KVRead) (Status, string, erro
 	for _, r := range reads {
 		rec, err := l.db.Get(ns, r.Key)
 		if err != nil {
-			return StatusUnknown, "", fmt.Errorf("failed to get state for key %q: %v", r.Key, err)
+			return StatusUnknown, "", fmt.Errorf("failed to get state for key %q: %w", r.Key, err)
 		}
 		if rec != nil && rec.IsDelete && !l.monotonicVersions {
 			// Classic Fabric removes a deleted key, so a tombstone (kept by a
