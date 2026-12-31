@@ -21,6 +21,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/keepalive"
 )
 
 // OrdererConf tells the submitter how to reach an orderer.
@@ -33,6 +34,10 @@ type OrdererConf struct {
 // Replies to broadcasts that the orderer did not accept are logged at warn level to logger,
 // which may be nil to discard them.
 func NewOrderer(ctx context.Context, c OrdererConf, logger sdk.Logger) (*Orderer, error) {
+	return newOrderer(ctx, c, logger)
+}
+
+func newOrderer(ctx context.Context, c OrdererConf, logger sdk.Logger, extra ...grpc.DialOption) (*Orderer, error) {
 	if logger == nil {
 		logger = sdk.NoOpLogger{}
 	}
@@ -55,7 +60,16 @@ func NewOrderer(ctx context.Context, c OrdererConf, logger sdk.Logger) (*Orderer
 		creds = credentials.NewTLS(tlsCfg)
 	}
 
-	conn, err := grpc.NewClient(c.Address, grpc.WithTransportCredentials(creds))
+	opts := append([]grpc.DialOption{
+		grpc.WithTransportCredentials(creds),
+		// Detect a connection that died without being closed; see newPeer for the values.
+		grpc.WithKeepaliveParams(keepalive.ClientParameters{
+			Time:                60 * time.Second,
+			Timeout:             20 * time.Second,
+			PermitWithoutStream: false,
+		}),
+	}, extra...)
+	conn, err := grpc.NewClient(c.Address, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("dial orderer %s: %w", c.Address, err)
 	}

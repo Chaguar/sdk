@@ -22,6 +22,7 @@ import (
 	"google.golang.org/grpc/backoff"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/keepalive"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -35,6 +36,10 @@ type Peer struct {
 
 // NewPeer dials the peer at the address in conf and returns a client.
 func NewPeer(c PeerConf) (*Peer, error) {
+	return newPeer(c)
+}
+
+func newPeer(c PeerConf, extra ...grpc.DialOption) (*Peer, error) {
 	if err := c.TLS.Validate(); err != nil {
 		return nil, fmt.Errorf("peer %s: invalid TLS config: %w", c.Address, err)
 	}
@@ -53,9 +58,17 @@ func NewPeer(c PeerConf) (*Peer, error) {
 		creds = credentials.NewTLS(tlsCfg)
 	}
 
-	conn, err := grpc.NewClient(
-		c.Address,
+	opts := append([]grpc.DialOption{
 		grpc.WithTransportCredentials(creds),
+		// Detect a connection that died without being closed. Otherwise a stream that only
+		// receives, like Deliver, can wait on it for hours. Servers disconnect clients that
+		// ping more often than they permit: Fabric and Chaguar permit one ping per minute by
+		// default, and the Chaguar sidecar none without a stream.
+		grpc.WithKeepaliveParams(keepalive.ClientParameters{
+			Time:                60 * time.Second,
+			Timeout:             20 * time.Second,
+			PermitWithoutStream: false,
+		}),
 		grpc.WithConnectParams(grpc.ConnectParams{
 			Backoff:           backoff.DefaultConfig,
 			MinConnectTimeout: 10 * time.Second,
@@ -64,7 +77,8 @@ func NewPeer(c PeerConf) (*Peer, error) {
 			grpc.MaxCallRecvMsgSize(100*1024*1024), // 100 MB
 			grpc.MaxCallSendMsgSize(100*1024*1024), // 100 MB
 		),
-	)
+	}, extra...)
+	conn, err := grpc.NewClient(c.Address, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("dial peer %s: %w", c.Address, err)
 	}
