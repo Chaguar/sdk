@@ -55,7 +55,8 @@ func NewSubmitter(ctx context.Context, config []OrdererConf, packager TxPackager
 	}, nil
 }
 
-// Submit to each of the registered orderers sequentially, returns an error if more than half errored.
+// Submit to each of the registered orderers in parallel, so an unresponsive one does not hold up the
+// others. Returns an error if more than half errored.
 // Uses persistent streams with fire-and-forget sends for better performance: a nil return means
 // the envelope was sent, not that an orderer accepted it. A rejection is only logged, see
 // Orderer.Broadcast, so learn the outcome of a transaction from its commit event.
@@ -65,10 +66,17 @@ func (s Submitter) Submit(ctx context.Context, end sdk.Endorsement) error {
 		return fmt.Errorf("package proposal: %w", err)
 	}
 
-	var errs int
+	results := make([]error, len(s.orderers))
+	var wg sync.WaitGroup
 	for i, o := range s.orderers {
-		if err := o.Broadcast(ctx, env); err != nil {
-			s.logger.Warnf("orderer %d (%s): broadcast failed: %v", i, o.addr, err)
+		wg.Go(func() { results[i] = o.Broadcast(ctx, env) })
+	}
+	wg.Wait()
+
+	var errs int
+	for i, err := range results {
+		if err != nil {
+			s.logger.Warnf("orderer %d (%s): broadcast failed: %v", i, s.orderers[i].addr, err)
 			errs++
 		}
 	}
