@@ -120,12 +120,17 @@ func marshalRWSet(res *blocks.ReadWriteSet, namespace string) ([]byte, error) {
 		}
 	}
 
-	return protoutil.MarshalOrPanic(&rwset.TxReadWriteSet{
+	// Keys can come from client input, and marshaling fails if one is not valid UTF-8.
+	rwsBytes, err := proto.Marshal(rws)
+	if err != nil {
+		return nil, err
+	}
+	return proto.Marshal(&rwset.TxReadWriteSet{
 		NsRwset: []*rwset.NsReadWriteSet{
 			{
 				Namespace: namespace,
-				Rwset:     protoutil.MarshalOrPanic(rws),
+				Rwset:     rwsBytes,
 			},
 		},
-	}), nil
+	})
 }

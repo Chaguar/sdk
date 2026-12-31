@@ -175,3 +175,28 @@ func TestEndorse_MissingEventName(t *testing.T) {
 		t.Fatalf("expected ErrMissingEventName, got %v", err)
 	}
 }
+
+// Fabric keys are protobuf strings, so a key that is not valid UTF-8 cannot be
+// endorsed. Keys may come from client input: it must be an error, not a panic.
+func TestEndorse_InvalidUTF8(t *testing.T) {
+	const invalid = "\xff\xfe"
+	tests := []struct {
+		name      string
+		namespace string
+		rws       blocks.ReadWriteSet
+	}{
+		{"read key", testNamespace, blocks.ReadWriteSet{Reads: []blocks.KVRead{{Key: invalid}}}},
+		{"write key", testNamespace, blocks.ReadWriteSet{Writes: []blocks.KVWrite{{Key: invalid, Value: []byte("v")}}}},
+		{"namespace", invalid, blocks.ReadWriteSet{}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, err := NewEndorsementBuilder(fixedSigner{}).Endorse(
+				endorsement.Invocation{TxID: "txid", Namespace: tc.namespace},
+				endorsement.ExecutionResult{RWS: tc.rws})
+			if err == nil {
+				t.Fatalf("expected an error, got response %+v", resp)
+			}
+		})
+	}
+}
