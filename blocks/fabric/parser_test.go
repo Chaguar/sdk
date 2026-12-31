@@ -469,3 +469,25 @@ func TestParse_ReadWrite(t *testing.T) {
 		t.Errorf("unexpected reads: %+v", rws.Reads)
 	}
 }
+
+// A transaction without an endorsed action is ordered and delivered like any other,
+// so it must be skipped without affecting the rest of the block.
+func TestParse_MissingEndorsedAction(t *testing.T) {
+	bad := buildTypedEnvelope(t, int32(common.HeaderType_ENDORSER_TRANSACTION), "bad", mustMarshal(t, &peer.Transaction{
+		Actions: []*peer.TransactionAction{{Payload: mustMarshal(t, &peer.ChaincodeActionPayload{})}},
+	}))
+	b := buildBlock(t, 1, []*common.Envelope{bad, buildApplicationEnvelope(t, "good")},
+		[]byte{byte(peer.TxValidationCode_BAD_PAYLOAD), byte(peer.TxValidationCode_VALID)})
+
+	log := &parserLog{}
+	block, err := NewBlockParser(log).Parse(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(block.Transactions) != 1 || block.Transactions[0].ID != "good" || block.Transactions[0].Number != 1 {
+		t.Errorf("got transactions %+v, want only \"good\" at position 1", block.Transactions)
+	}
+	if len(log.warnings) != 1 {
+		t.Errorf("got warnings %q, want one for the malformed transaction", log.warnings)
+	}
+}
