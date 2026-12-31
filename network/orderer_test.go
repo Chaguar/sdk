@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package network
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net"
 	"strings"
@@ -180,4 +182,160 @@ func TestOrderer_CloseDoesNotHang(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > 2*time.Second {
 		t.Errorf("Close took %s", elapsed)
 	}
+}
+
+// startSilentOrderer starts an orderer that accepts streams but never reads from them.
+func startSilentOrderer(t *testing.T) string {
+	t.Helper()
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	srv := grpc.NewServer()
+	ordererpb.RegisterAtomicBroadcastServer(srv, silentBroadcastServer{})
+	go srv.Serve(lis) //nolint:errcheck
+	t.Cleanup(srv.Stop)
+	return lis.Addr().String()
+}
+
+// largeEnvelope exceeds the stream's flow-control window.
+func largeEnvelope() *common.Envelope {
+	return &common.Envelope{Payload: make([]byte, 1<<20)}
+}
+
+// stall fills the client-side buffer of an orderer that does not read, which takes one
+// large envelope, so that the next Broadcast blocks.
+func stall(t *testing.T, o *Orderer) {
+	t.Helper()
+	if err := o.Broadcast(t.Context(), largeEnvelope()); err != nil {
+		t.Fatalf("Broadcast: %v", err)
+	}
+}
+
+// returnsWithin fails the test if f does not return in time.
+func returnsWithin(t *testing.T, d time.Duration, what string, f func() error) error {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- f() }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(d):
+		t.Fatalf("%s did not return within %s", what, d)
+		return nil
+	}
+}
+
+// An orderer that stops reading must not block a Broadcast, or the ones waiting behind
+// it, beyond their contexts.
+func TestOrderer_BroadcastHonorsContext(t *testing.T) {
+	o, err := NewOrderer(t.Context(), testOrdererConf(startSilentOrderer(t)), nil)
+	if err != nil {
+		t.Fatalf("NewOrderer: %v", err)
+	}
+	t.Cleanup(func() { _ = o.Close() })
+	stall(t, o)
+
+	blocked := make(chan error, 1)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go func() { blocked <- o.Broadcast(ctx, largeEnvelope()) }()
+	waitFor(t, 5*time.Second, func() bool { return len(o.sem) == 1 })
+
+	waitCtx, waitCancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer waitCancel()
+	err = returnsWithin(t, 5*time.Second, "waiting Broadcast", func() error { return o.Broadcast(waitCtx, largeEnvelope()) })
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("waiting Broadcast: got %v, want deadline exceeded", err)
+	}
+
+	cancel()
+	err = returnsWithin(t, 5*time.Second, "blocked Broadcast", func() error { return <-blocked })
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("blocked Broadcast: got %v, want canceled", err)
+	}
+}
+
+// Without a deadline on the context, Broadcast applies its own.
+func TestOrderer_BroadcastDefaultTimeout(t *testing.T) {
+	o, err := NewOrderer(t.Context(), testOrdererConf(startSilentOrderer(t)), nil)
+	if err != nil {
+		t.Fatalf("NewOrderer: %v", err)
+	}
+	t.Cleanup(func() { _ = o.Close() })
+	stall(t, o)
+
+	defer func(d time.Duration) { broadcastTimeout = d }(broadcastTimeout)
+	broadcastTimeout = 100 * time.Millisecond
+
+	err = returnsWithin(t, 5*time.Second, "Broadcast", func() error { return o.Broadcast(t.Context(), largeEnvelope()) })
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("got %v, want deadline exceeded", err)
+	}
+}
+
+// The stream outlives the context of the Broadcast that opened it.
+func TestOrderer_StreamOutlivesBroadcastContext(t *testing.T) {
+	addr, fake := startFakeOrderer(t)
+	o, err := NewOrderer(t.Context(), testOrdererConf(addr), nil)
+	if err != nil {
+		t.Fatalf("NewOrderer: %v", err)
+	}
+	for range 2 {
+		ctx, cancel := context.WithCancel(t.Context())
+		if err := o.Broadcast(ctx, &common.Envelope{Payload: []byte("p")}); err != nil {
+			t.Fatalf("Broadcast: %v", err)
+		}
+		cancel()
+		if o.streamCtx.Err() != nil {
+			t.Fatal("stream was torn down with the Broadcast context")
+		}
+	}
+	if err := o.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if got := fake.receivedCount(); got != 2 {
+		t.Errorf("orderer received %d envelopes, want 2", got)
+	}
+}
+
+// Close aborts a Broadcast that is blocked on an unresponsive orderer.
+func TestOrderer_CloseAbortsBlockedBroadcast(t *testing.T) {
+	defer func(d time.Duration) { closeTimeout = d }(closeTimeout)
+	closeTimeout = 100 * time.Millisecond
+
+	o, err := NewOrderer(t.Context(), testOrdererConf(startSilentOrderer(t)), nil)
+	if err != nil {
+		t.Fatalf("NewOrderer: %v", err)
+	}
+	stall(t, o)
+	blocked := make(chan error, 1)
+	go func() { blocked <- o.Broadcast(context.Background(), largeEnvelope()) }()
+	waitFor(t, 5*time.Second, func() bool { return len(o.sem) == 1 })
+
+	if err := returnsWithin(t, 5*time.Second, "Close", o.Close); err != nil {
+		t.Errorf("Close: %v", err)
+	}
+	if err := returnsWithin(t, 5*time.Second, "blocked Broadcast", func() error { return <-blocked }); err == nil {
+		t.Error("blocked Broadcast: expected an error after Close")
+	}
+}
+
+// One unresponsive orderer must not keep an envelope from the others.
+func TestSubmitter_UnresponsiveOrderer(t *testing.T) {
+	addr, fake := startFakeOrderer(t)
+	s, err := NewSubmitter(t.Context(), []OrdererConf{testOrdererConf(startSilentOrderer(t)), testOrdererConf(addr)},
+		&mockPackager{envelope: largeEnvelope()}, 0, sdk.NoOpLogger{})
+	if err != nil {
+		t.Fatalf("NewSubmitter: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	stall(t, s.orderers[0])
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if err := returnsWithin(t, 5*time.Second, "Submit", func() error { return s.Submit(ctx, sdk.Endorsement{}) }); err != nil {
+		t.Errorf("Submit: %v", err)
+	}
+	waitFor(t, 5*time.Second, func() bool { return fake.receivedCount() == 1 })
 }
