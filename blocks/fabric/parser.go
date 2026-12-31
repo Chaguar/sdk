@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package fabric
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -140,6 +141,10 @@ func (BlockParser) ParseTx(env *common.Envelope) (*blocks.Transaction, error) {
 	cap := &peer.ChaincodeActionPayload{}
 	if err := proto.Unmarshal(ptx.Actions[0].Payload, cap); err != nil {
 		return nil, fmt.Errorf("chaincode action payload: %w", err)
+	}
+	// A client can get such a transaction ordered; peers only mark it invalid.
+	if cap.Action == nil {
+		return nil, errors.New("chaincode action payload has no action")
 	}
 
 	tx := &blocks.Transaction{
